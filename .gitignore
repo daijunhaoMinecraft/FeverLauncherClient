@@ -1,0 +1,8 @@
+bin/
+obj/
+/packages/
+riderModule.iml
+/_ReSharper.Caches/
+
+# HTTP Debugger 抓包会话（含登录凭据，不入库）
+httpdebugger/

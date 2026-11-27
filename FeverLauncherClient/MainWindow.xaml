@@ -1,0 +1,62 @@
+<Window x:Class="FeverLauncherClient.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:ui="http://schemas.inkore.net/lib/ui/wpf/modern"
+        mc:Ignorable="d"
+        ui:WindowHelper.UseModernWindowStyle="True"
+        ui:WindowHelper.SystemBackdropType="Mica"
+        Title="Fever Launcher"
+        Width="1200"
+        Height="780"
+        MinWidth="960"
+        MinHeight="620"
+        WindowStartupLocation="CenterScreen">
+    <ui:NavigationView x:Name="ShellNavigation"
+                       PaneTitle="Fever Launcher"
+                       PaneDisplayMode="Left"
+                       OpenPaneLength="248"
+                       IsSettingsVisible="False"
+                       IsBackButtonVisible="Collapsed"
+                       AlwaysShowHeader="False"
+                       IsTitleBarAutoPaddingEnabled="False"
+                       HorizontalContentAlignment="Stretch"
+                       VerticalContentAlignment="Stretch"
+                       ItemInvoked="OnNavigationItemInvoked"
+                       SelectionChanged="OnNavigationSelectionChanged">
+        <ui:NavigationView.MenuItems>
+            <ui:NavigationViewItem Content="主页" Tag="Home">
+                <ui:NavigationViewItem.Icon>
+                    <ui:FontIcon Glyph="&#xE80F;"/>
+                </ui:NavigationViewItem.Icon>
+            </ui:NavigationViewItem>
+            <ui:NavigationViewItem Content="管理账号" Tag="Accounts">
+                <ui:NavigationViewItem.Icon>
+                    <ui:FontIcon Glyph="&#xE77B;"/>
+                </ui:NavigationViewItem.Icon>
+            </ui:NavigationViewItem>
+            <ui:NavigationViewItem Content="游戏列表" Tag="Games">
+                <ui:NavigationViewItem.Icon>
+                    <ui:FontIcon Glyph="&#xE7FC;"/>
+                </ui:NavigationViewItem.Icon>
+            </ui:NavigationViewItem>
+            <ui:NavigationViewItem Content="下载中心" Tag="Downloads">
+                <ui:NavigationViewItem.Icon>
+                    <ui:FontIcon Glyph="&#xE896;"/>
+                </ui:NavigationViewItem.Icon>
+            </ui:NavigationViewItem>
+        </ui:NavigationView.MenuItems>
+        <ui:NavigationView.FooterMenuItems>
+            <ui:NavigationViewItem Content="设置" Tag="Settings">
+                <ui:NavigationViewItem.Icon>
+                    <ui:FontIcon Glyph="&#xE713;"/>
+                </ui:NavigationViewItem.Icon>
+            </ui:NavigationViewItem>
+        </ui:NavigationView.FooterMenuItems>
+
+        <ContentControl Content="{Binding CurrentView}"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch"/>
+    </ui:NavigationView>
+</Window>

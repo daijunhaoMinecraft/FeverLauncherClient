@@ -1,0 +1,336 @@
+<UserControl x:Class="FeverLauncherClient.Views.HomePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ikw="http://schemas.inkore.net/lib/ui/wpf"
+             xmlns:ui="http://schemas.inkore.net/lib/ui/wpf/modern"
+             xmlns:common="clr-namespace:FeverLauncherClient.Common"
+             mc:Ignorable="d"
+             d:DesignWidth="1120"
+             d:DesignHeight="720"
+             Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <UserControl.Resources>
+        <DataTemplate x:Key="LibraryGameTemplate">
+            <Border x:Name="Tile"
+                    Width="156"
+                    Margin="0,0,10,10"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="12"
+                    Cursor="Hand"
+                    MouseLeftButtonUp="OnLibraryGameClick">
+                <ikw:SimpleStackPanel Spacing="8">
+                    <Grid Height="76">
+                        <Border CornerRadius="8"
+                                Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                            <ui:FontIcon Glyph="&#xE7FC;"
+                                         FontSize="22"
+                                         Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center"/>
+                        </Border>
+                        <Border CornerRadius="8"
+                                common:RemoteImage.Source="{Binding CoverImage}"/>
+                    </Grid>
+                    <TextBlock Text="{Binding AppName}"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                               TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Title}"
+                               Style="{StaticResource BodyStrongTextBlockStyle}"
+                               TextTrimming="CharacterEllipsis"/>
+                    <Grid>
+                        <TextBlock Text="{Binding SubtitleText}"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="0,0,18,0"/>
+                        <ui:FontIcon x:Name="SelectedIcon"
+                                     Glyph="&#xE73E;"
+                                     FontSize="12"
+                                     HorizontalAlignment="Right"
+                                     VerticalAlignment="Center"
+                                     Foreground="{DynamicResource AccentFillColorDefaultBrush}"
+                                     Visibility="Collapsed"/>
+                    </Grid>
+                </ikw:SimpleStackPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter TargetName="Tile"
+                            Property="BorderBrush"
+                            Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+                    <Setter TargetName="Tile" Property="BorderThickness" Value="2"/>
+                    <Setter TargetName="SelectedIcon" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <Style x:Key="LaunchCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Padding" Value="22,18"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="36,28,36,32">
+        <ikw:SimpleStackPanel Spacing="22">
+            <!-- Header -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <ikw:SimpleStackPanel Spacing="4" VerticalAlignment="Center">
+                    <TextBlock Text="主页" Style="{StaticResource TitleTextBlockStyle}"/>
+                    <TextBlock Text="启动你已拥有的游戏"
+                               Style="{StaticResource BodyTextBlockStyle}"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                </ikw:SimpleStackPanel>
+
+                <Border Grid.Column="1"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="14,8"
+                        VerticalAlignment="Center">
+                    <ikw:SimpleStackPanel Orientation="Horizontal" Spacing="10">
+                        <Border Width="30" Height="30" CornerRadius="15"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}">
+                            <ui:FontIcon Glyph="&#xE77B;" FontSize="13" Foreground="White"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ikw:SimpleStackPanel Spacing="0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding AccountName}"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                            <TextBlock Text="{Binding AccountTypeText}"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                        </ikw:SimpleStackPanel>
+                        <Button Content="去登录"
+                                Padding="12,4"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="去登录"
+                                Command="{Binding GoAccountsCommand}"
+                                Visibility="{Binding HasAccount, Converter={StaticResource InverseBooleanToVisibilityConverter}}"/>
+                    </ikw:SimpleStackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Owned games -->
+            <ikw:SimpleStackPanel Spacing="12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="我的游戏" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                    <Button Grid.Column="1"
+                            Content="前往游戏列表"
+                            Padding="14,5"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="前往游戏列表"
+                            Command="{Binding OpenGamesCommand}"/>
+                </Grid>
+
+                <!-- Loading -->
+                <ikw:SimpleStackPanel Orientation="Horizontal"
+                                      Spacing="10"
+                                      Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <ui:ProgressRing Width="20" Height="20" IsActive="{Binding IsLoading}"
+                                     VerticalAlignment="Center"/>
+                    <TextBlock Text="正在读取游戏库..."
+                               Style="{StaticResource BodyTextBlockStyle}"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               VerticalAlignment="Center"/>
+                </ikw:SimpleStackPanel>
+
+                <!-- Error -->
+                <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="18,14"
+                        Visibility="{Binding HasError, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ui:FontIcon Glyph="&#xE783;" FontSize="16"
+                                     Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                     VerticalAlignment="Center"
+                                     Margin="0,0,10,0"/>
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding ErrorText}"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center"/>
+                        <Button Grid.Column="2"
+                                Content="重试"
+                                Padding="16,5"
+                                Margin="12,0,0,0"
+                                AutomationProperties.Name="重试读取游戏库"
+                                Command="{Binding RetryCommand}"/>
+                    </Grid>
+                </Border>
+
+                <!-- Empty -->
+                <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="22,18"
+                        Visibility="{Binding IsLibraryEmpty, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <ikw:SimpleStackPanel Spacing="8">
+                        <TextBlock Text="游戏库里还没有游戏"
+                                   Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                        <TextBlock Text="前往游戏列表，找到喜欢的游戏后点击详情即可免费领取。"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap"/>
+                        <Button Content="去领取游戏"
+                                HorizontalAlignment="Left"
+                                Padding="18,6"
+                                Margin="0,4,0,0"
+                                Style="{StaticResource AccentButtonStyle}"
+                                AutomationProperties.Name="去领取游戏"
+                                Command="{Binding OpenGamesCommand}"/>
+                    </ikw:SimpleStackPanel>
+                </Border>
+
+                <!-- Tiles -->
+                <ItemsControl ItemsSource="{Binding Library}"
+                              ItemTemplate="{StaticResource LibraryGameTemplate}"
+                              Visibility="{Binding IsLibraryVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </ikw:SimpleStackPanel>
+
+            <!-- Launch card -->
+            <Border Style="{StaticResource LaunchCardStyle}">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="18" ShadowDepth="2" Opacity="0.16"/>
+                </Border.Effect>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <ikw:SimpleStackPanel Spacing="6" VerticalAlignment="Center">
+                        <TextBlock Text="当前选择"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Text="{Binding SelectedGameTitle}"
+                                   Style="{StaticResource SubtitleTextBlockStyle}"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding SelectedGameSubtitle}"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <ikw:SimpleStackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+                            <ui:ProgressRing Width="16" Height="16"
+                                             IsActive="{Binding IsLaunching}"
+                                             Visibility="{Binding IsLaunching, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                             VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding StatusText}"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </ikw:SimpleStackPanel>
+
+                        <!-- Integrity check progress of the selected game -->
+                        <Grid Margin="0,10,0,0"
+                              Visibility="{Binding IsSelectedGameVerifying, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="校验进度"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                       VerticalAlignment="Center"/>
+                            <ui:ProgressBar Grid.Column="1"
+                                            Height="4"
+                                            Margin="10,0,10,0"
+                                            CornerRadius="2"
+                                            Minimum="0"
+                                            Maximum="100"
+                                            Value="{Binding VerifyProgress, Mode=OneWay}"
+                                            VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="2"
+                                       Text="{Binding VerifyProgressText}"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       VerticalAlignment="Center"/>
+                        </Grid>
+                    </ikw:SimpleStackPanel>
+
+                    <Button Grid.Column="1"
+                            Style="{StaticResource AccentButtonStyle}"
+                            Command="{Binding PrimaryActionCommand}"
+                            AutomationProperties.Name="{Binding PrimaryActionText}"
+                            MinWidth="168"
+                            Height="46"
+                            Padding="24,0"
+                            VerticalAlignment="Center"
+                            Margin="24,0,0,0">
+                        <ikw:SimpleStackPanel Orientation="Horizontal" Spacing="8">
+                            <ui:FontIcon Glyph="&#xE768;" FontSize="15" VerticalAlignment="Center"
+                                         Visibility="{Binding HasLibrary, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                            <ui:FontIcon Glyph="&#xE896;" FontSize="15" VerticalAlignment="Center"
+                                         Visibility="{Binding HasLibrary, Converter={StaticResource InverseBooleanToVisibilityConverter}}"/>
+                            <TextBlock Text="{Binding PrimaryActionText}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </ikw:SimpleStackPanel>
+                    </Button>
+
+                    <!-- More options for the selected game -->
+                    <Button Grid.Column="2"
+                            Width="46"
+                            Height="46"
+                            Padding="0"
+                            Margin="8,0,0,0"
+                            VerticalAlignment="Center"
+                            ToolTip="更多选项"
+                            AutomationProperties.Name="更多选项"
+                            Click="OnMoreOptionsClick">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="启动游戏" Click="OnMenuLaunch"/>
+                                <MenuItem x:Name="VerifyGameMenuItem" Header="校验文件完整性" Click="OnMenuVerify"/>
+                                <MenuItem Header="打开安装目录" Click="OnMenuOpenFolder"/>
+                                <MenuItem x:Name="CreateShortcutMenuItem"
+                                          Header="创建桌面快捷方式"
+                                          Click="OnMenuCreateShortcut"/>
+                                <Separator/>
+                                <MenuItem x:Name="UnbindGameMenuItem"
+                                          Header="取消绑定（保留文件）"
+                                          Visibility="Collapsed"
+                                          Click="OnMenuUnbind"/>
+                                <MenuItem Header="卸载游戏" Click="OnMenuUninstall"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                        <ui:FontIcon Glyph="&#xE712;" FontSize="15"/>
+                    </Button>
+                </Grid>
+            </Border>
+        </ikw:SimpleStackPanel>
+    </ScrollViewer>
+</UserControl>

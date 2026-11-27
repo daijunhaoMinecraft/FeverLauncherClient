@@ -1,0 +1,428 @@
+<UserControl x:Class="FeverLauncherClient.Views.AccountsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ikw="http://schemas.inkore.net/lib/ui/wpf"
+             xmlns:ui="http://schemas.inkore.net/lib/ui/wpf/modern"
+             mc:Ignorable="d"
+             Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <UserControl.Resources>
+        <Style x:Key="LoginMethodTabStyle" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="TabBorder"
+                                Background="Transparent"
+                                CornerRadius="7"
+                                Padding="14,7">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBorder"
+                                        Property="Background"
+                                        Value="{DynamicResource SubtleFillColorSecondaryBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="TabBorder"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                <Setter Property="Foreground" Value="White"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="LoginStatusTextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsError}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSuccess}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Grid Margin="36,28,36,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <ikw:SimpleStackPanel Spacing="4" VerticalAlignment="Center">
+                <TextBlock Text="管理账号" Style="{StaticResource TitleTextBlockStyle}"/>
+                <TextBlock Text="{Binding HeaderSubtitle}"
+                           Style="{StaticResource BodyTextBlockStyle}"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            </ikw:SimpleStackPanel>
+
+            <Button Grid.Column="1"
+                    Style="{StaticResource AccentButtonStyle}"
+                    VerticalAlignment="Center"
+                    Padding="18,8"
+                    AutomationProperties.Name="添加账号"
+                    Command="{Binding OpenLoginCommand}">
+                <ikw:SimpleStackPanel Orientation="Horizontal" Spacing="8">
+                    <ui:FontIcon Glyph="&#xE710;" FontSize="14" VerticalAlignment="Center"/>
+                    <TextBlock Text="添加账号" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </ikw:SimpleStackPanel>
+            </Button>
+        </Grid>
+
+        <!-- Empty state -->
+        <Border Grid.Row="1"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Width="460"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="12"
+                Padding="32,30"
+                Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <ikw:SimpleStackPanel Spacing="12" HorizontalAlignment="Center">
+                <Border Width="64" Height="64" CornerRadius="32"
+                        Background="{DynamicResource AccentFillColorDefaultBrush}"
+                        HorizontalAlignment="Center">
+                    <ui:FontIcon Glyph="&#xE77B;" FontSize="26" Foreground="White"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock Text="还没有登录账号"
+                           Style="{StaticResource SubtitleTextBlockStyle}"
+                           HorizontalAlignment="Center"/>
+                <TextBlock Text="登录网易账号后即可选择角色并启动游戏。"
+                           Style="{StaticResource BodyTextBlockStyle}"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"/>
+                <Button Content="登录网易账号"
+                        Style="{StaticResource AccentButtonStyle}"
+                        HorizontalAlignment="Center"
+                        Padding="24,8"
+                        Margin="0,6,0,0"
+                        Command="{Binding OpenLoginCommand}"/>
+            </ikw:SimpleStackPanel>
+        </Border>
+
+        <!-- Account list -->
+        <ScrollViewer Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      Padding="36,0,36,32"
+                      Visibility="{Binding HasAccounts, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <ItemsControl ItemsSource="{Binding Accounts}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Margin="0,0,0,10"
+                                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="18,16">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Border Width="46" Height="46" CornerRadius="23"
+                                        Background="{DynamicResource AccentFillColorDefaultBrush}"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Initial}"
+                                               Foreground="White"
+                                               FontSize="18"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                </Border>
+
+                                <ikw:SimpleStackPanel Grid.Column="1" Margin="16,0" VerticalAlignment="Center" Spacing="4">
+                                    <ikw:SimpleStackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="{Binding DisplayName}" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                        <Border CornerRadius="6" Padding="6,1" VerticalAlignment="Center"
+                                                Background="{DynamicResource AccentFillColorDefaultBrush}">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="当前" Foreground="White" FontSize="10"/>
+                                        </Border>
+                                    </ikw:SimpleStackPanel>
+
+                                    <ikw:SimpleStackPanel Orientation="Horizontal" Spacing="8">
+                                        <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                                CornerRadius="5" Padding="6,1">
+                                            <TextBlock Text="{Binding TypeDisplay}"
+                                                       Style="{StaticResource CaptionTextBlockStyle}"/>
+                                        </Border>
+                                        <TextBlock Text="{Binding MaskedAccount}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding LastUsedText}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                   VerticalAlignment="Center"/>
+                                    </ikw:SimpleStackPanel>
+                                </ikw:SimpleStackPanel>
+
+                                <ikw:SimpleStackPanel Grid.Column="2"
+                                                      Orientation="Horizontal"
+                                                      Spacing="8"
+                                                      VerticalAlignment="Center">
+                                    <Button Content="设为当前"
+                                            Padding="14,6"
+                                            IsEnabled="{Binding IsNotCurrent}"
+                                            Command="{Binding DataContext.SetCurrentCommand, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}"
+                                            CommandParameter="{Binding}"/>
+                                    <Button Content="删除"
+                                            Padding="14,6"
+                                            Command="{Binding DataContext.RemoveAccountCommand, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}"
+                                            CommandParameter="{Binding}"/>
+                                </ikw:SimpleStackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <!-- Login overlay -->
+        <Grid Grid.RowSpan="2"
+              Panel.ZIndex="10"
+              Background="#66000000"
+              Visibility="{Binding IsLoginPanelOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <Border Width="620"
+                    MaxHeight="590"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="16"
+                    Padding="28">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="28" ShadowDepth="4" Opacity="0.3"/>
+                </Border.Effect>
+
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ikw:SimpleStackPanel Spacing="4">
+                            <TextBlock Text="登录网易账号" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                            <TextBlock Text="选择一种登录方式，登录成功后账号会保存在本机。"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        </ikw:SimpleStackPanel>
+                        <Button Grid.Column="1"
+                                Width="34"
+                                Height="34"
+                                Padding="0"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                VerticalAlignment="Top"
+                                AutomationProperties.Name="关闭登录"
+                                Command="{Binding CloseLoginCommand}">
+                            <ui:FontIcon Glyph="&#xE711;" FontSize="14"/>
+                        </Button>
+                    </Grid>
+
+                    <Border Grid.Row="1"
+                            Margin="0,20,0,18"
+                            Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                            CornerRadius="10"
+                            Padding="4">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <RadioButton Grid.Column="0"
+                                         Content="手机号登录"
+                                         GroupName="LoginMethod"
+                                         Style="{StaticResource LoginMethodTabStyle}"
+                                         AutomationProperties.Name="手机号登录"
+                                         IsChecked="{Binding LoginMethod, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=Phone, Mode=TwoWay}"/>
+                            <RadioButton Grid.Column="1"
+                                         Content="账号密码"
+                                         GroupName="LoginMethod"
+                                         Style="{StaticResource LoginMethodTabStyle}"
+                                         AutomationProperties.Name="账号密码登录"
+                                         IsChecked="{Binding LoginMethod, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=Password, Mode=TwoWay}"/>
+                            <RadioButton Grid.Column="2"
+                                         Content="扫码登录"
+                                         GroupName="LoginMethod"
+                                         Style="{StaticResource LoginMethodTabStyle}"
+                                         AutomationProperties.Name="扫码登录"
+                                         IsChecked="{Binding LoginMethod, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=QrCode, Mode=TwoWay}"/>
+                        </Grid>
+                    </Border>
+
+                    <ScrollViewer Grid.Row="2"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <Grid>
+                            <!-- Phone login -->
+                            <ikw:SimpleStackPanel Spacing="14"
+                                                  Visibility="{Binding LoginMethod, Converter={StaticResource EnumToVisibilityConverter}, ConverterParameter=Phone}">
+                                <TextBlock Text="手机号" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                <TextBox Text="{Binding PhoneNumber, UpdateSourceTrigger=PropertyChanged}"
+                                         MaxLength="11"
+                                         AutomationProperties.Name="手机号"/>
+                                <ikw:SimpleStackPanel Spacing="8"
+                                                      Visibility="{Binding IsCodeInputVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <TextBlock Text="短信验证码" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Text="{Binding SmsCode, UpdateSourceTrigger=PropertyChanged}"
+                                                 MaxLength="8"
+                                                 AutomationProperties.Name="短信验证码"/>
+                                        <Button Grid.Column="1"
+                                                Margin="10,0,0,0"
+                                                MinWidth="118"
+                                                Content="{Binding SmsButtonText}"
+                                                Command="{Binding SendSmsCommand}"/>
+                                    </Grid>
+                                </ikw:SimpleStackPanel>
+
+                                <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                        CornerRadius="8"
+                                        Padding="12,10"
+                                        Visibility="{Binding IsUpstreamRequired, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <TextBlock Text="{Binding UpstreamPrompt}"
+                                               TextWrapping="Wrap"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                </Border>
+
+                                <Button Content="{Binding PhoneLoginButtonText}"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        Height="38"
+                                        Command="{Binding PhoneLoginCommand}"/>
+                                <TextBlock Text="验证码将发送到该手机号，请确保号码已绑定网易账号。"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                            </ikw:SimpleStackPanel>
+
+                            <!-- Password login -->
+                            <ikw:SimpleStackPanel Spacing="14"
+                                                  Visibility="{Binding LoginMethod, Converter={StaticResource EnumToVisibilityConverter}, ConverterParameter=Password}">
+                                <TextBlock Text="网易账号" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                <TextBox Text="{Binding PasswordAccount, UpdateSourceTrigger=PropertyChanged}"
+                                         AutomationProperties.Name="网易账号"/>
+                                <TextBlock Text="密码" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                <PasswordBox x:Name="PasswordInput"
+                                             AutomationProperties.Name="密码"
+                                             PasswordChanged="OnPasswordChanged"/>
+                                <Button Content="登录"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        Height="38"
+                                        Command="{Binding PasswordLoginCommand}"/>
+                                <TextBlock Text="支持网易邮箱账号密码登录；登录凭据仅保存在本机。"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                            </ikw:SimpleStackPanel>
+
+                            <!-- QR login -->
+                            <Grid Visibility="{Binding LoginMethod, Converter={StaticResource EnumToVisibilityConverter}, ConverterParameter=QrCode}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Border Width="214"
+                                        Height="214"
+                                        Background="White"
+                                        CornerRadius="10"
+                                        Padding="8"
+                                        VerticalAlignment="Top">
+                                    <Grid>
+                                        <Image Source="{Binding QrCodeImage}"
+                                               Stretch="Uniform"
+                                               SnapsToDevicePixels="True"
+                                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        <ui:ProgressRing Width="32" Height="32"
+                                                         IsActive="{Binding IsQrLoading}"
+                                                         Visibility="{Binding IsQrLoading, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                         HorizontalAlignment="Center"
+                                                         VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+
+                                <ikw:SimpleStackPanel Grid.Column="1"
+                                                      Margin="20,0,0,0"
+                                                      Spacing="10"
+                                                      VerticalAlignment="Top">
+                                    <TextBlock Text="使用网易大神 App 扫码"
+                                               Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                    <TextBlock Text="{Binding QrStatusText}"
+                                               TextWrapping="Wrap"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                    <TextBlock Text="1. 打开网易大神 App&#x0a;2. 点击右上角“扫一扫”&#x0a;3. 扫描二维码并确认登录"
+                                               TextWrapping="Wrap"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                                    <Button Content="刷新二维码"
+                                            HorizontalAlignment="Left"
+                                            Padding="16,6"
+                                            Command="{Binding RefreshQrCommand}"/>
+                                </ikw:SimpleStackPanel>
+                            </Grid>
+                        </Grid>
+                    </ScrollViewer>
+
+                    <ikw:SimpleStackPanel Grid.Row="3"
+                                          Margin="0,16,0,0"
+                                          Orientation="Horizontal"
+                                          Spacing="8"
+                                          Visibility="{Binding HasStatus, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <ui:ProgressRing Width="16" Height="16"
+                                         IsActive="{Binding IsBusy}"
+                                         Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                        <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource LoginStatusTextStyle}"/>
+                    </ikw:SimpleStackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

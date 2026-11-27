@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props"
+            Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')"/>
+    <PropertyGroup>
+        <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+        <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+        <ProjectGuid>{3BC464ED-FEE1-405C-8EC8-55404A4DC865}</ProjectGuid>
+        <OutputType>WinExe</OutputType>
+        <RootNamespace>FeverLauncherClient</RootNamespace>
+        <AssemblyName>FeverLauncherClient</AssemblyName>
+        <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+        <FileAlignment>512</FileAlignment>
+        <ProjectTypeGuids>{60dc8134-eba5-43b8-bcc9-bb4bc16c2548};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
+        <WarningLevel>4</WarningLevel>
+        <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    </PropertyGroup>
+    <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+        <PlatformTarget>AnyCPU</PlatformTarget>
+        <DebugSymbols>true</DebugSymbols>
+        <DebugType>full</DebugType>
+        <Optimize>false</Optimize>
+        <OutputPath>bin\Debug\</OutputPath>
+        <DefineConstants>DEBUG;TRACE</DefineConstants>
+        <ErrorReport>prompt</ErrorReport>
+        <WarningLevel>4</WarningLevel>
+    </PropertyGroup>
+    <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+        <PlatformTarget>AnyCPU</PlatformTarget>
+        <DebugType>pdbonly</DebugType>
+        <Optimize>true</Optimize>
+        <OutputPath>bin\Release\</OutputPath>
+        <DefineConstants>TRACE</DefineConstants>
+        <ErrorReport>prompt</ErrorReport>
+        <WarningLevel>4</WarningLevel>
+    </PropertyGroup>
+    <ItemGroup>
+        <Reference Include="iNKORE.UI.WPF, Version=1.2.8.0, Culture=neutral, PublicKeyToken=cd19e634b9706635, processorArchitecture=MSIL">
+          <HintPath>..\packages\iNKORE.UI.WPF.1.2.8\lib\net452\iNKORE.UI.WPF.dll</HintPath>
+        </Reference>
+        <Reference Include="iNKORE.UI.WPF.Modern, Version=0.11.0.0, Culture=neutral, PublicKeyToken=cd19e634b9706635, processorArchitecture=MSIL">
+          <HintPath>..\packages\iNKORE.UI.WPF.Modern.0.11.0\lib\net452\iNKORE.UI.WPF.Modern.dll</HintPath>
+        </Reference>
+        <Reference Include="iNKORE.UI.WPF.Modern.Controls, Version=0.11.0.0, Culture=neutral, PublicKeyToken=cd19e634b9706635, processorArchitecture=MSIL">
+          <HintPath>..\packages\iNKORE.UI.WPF.Modern.0.11.0\lib\net452\iNKORE.UI.WPF.Modern.Controls.dll</HintPath>
+        </Reference>
+        <Reference Include="Microsoft.CSharp"/>
+        <Reference Include="mscorlib" />
+        <Reference Include="netstandard" />
+        <Reference Include="Newtonsoft.Json, Version=14.0.0.0, Culture=neutral, PublicKeyToken=30ad4fe6b2a6aeed, processorArchitecture=MSIL">
+          <HintPath>..\packages\Newtonsoft.Json.14.0.1-beta2\lib\net45\Newtonsoft.Json.dll</HintPath>
+        </Reference>
+        <Reference Include="System"/>
+        <Reference Include="System.Buffers, Version=4.0.5.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51, processorArchitecture=MSIL">
+          <HintPath>..\packages\System.Buffers.4.6.1\lib\net462\System.Buffers.dll</HintPath>
+        </Reference>
+        <Reference Include="System.Core"/>
+        <Reference Include="System.Data"/>
+        <Reference Include="System.Windows.Forms"/>
+        <Reference Include="System.Memory, Version=4.0.5.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51, processorArchitecture=MSIL">
+          <HintPath>..\packages\System.Memory.4.6.3\lib\net462\System.Memory.dll</HintPath>
+        </Reference>
+        <Reference Include="System.Net.Http"/>
+        <Reference Include="System.Numerics" />
+        <Reference Include="System.Numerics.Vectors, Version=4.1.6.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, processorArchitecture=MSIL">
+          <HintPath>..\packages\System.Numerics.Vectors.4.6.1\lib\net462\System.Numerics.Vectors.dll</HintPath>
+        </Reference>
+        <Reference Include="System.Runtime.CompilerServices.Unsafe, Version=6.0.3.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, processorArchitecture=MSIL">
+          <HintPath>..\packages\System.Runtime.CompilerServices.Unsafe.6.1.2\lib\net462\System.Runtime.CompilerServices.Unsafe.dll</HintPath>
+        </Reference>
+        <Reference Include="System.Threading.Tasks.Extensions, Version=4.2.4.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51, processorArchitecture=MSIL">
+          <HintPath>..\packages\System.Threading.Tasks.Extensions.4.6.3\lib\net462\System.Threading.Tasks.Extensions.dll</HintPath>
+        </Reference>
+        <Reference Include="System.ValueTuple" />
+        <Reference Include="System.Xml"/>
+        <Reference Include="System.Xaml">
+            <RequiredTargetFramework>4.0</RequiredTargetFramework>
+        </Reference>
+        <Reference Include="WindowsBase"/>
+        <Reference Include="PresentationCore"/>
+        <Reference Include="PresentationFramework"/>
+        <Reference Include="ZstdSharp, Version=0.9.1.0, Culture=neutral, PublicKeyToken=8d151af33a4ad5cf, processorArchitecture=MSIL">
+          <HintPath>..\packages\ZstdSharp.Port.0.9.1\lib\net462\ZstdSharp.dll</HintPath>
+        </Reference>
+    </ItemGroup>
+    <ItemGroup>
+        <ApplicationDefinition Include="App.xaml">
+            <Generator>MSBuild:Compile</Generator>
+            <SubType>Designer</SubType>
+        </ApplicationDefinition>
+        <Page Include="MainWindow.xaml">
+            <Generator>MSBuild:Compile</Generator>
+            <SubType>Designer</SubType>
+        </Page>
+        <Page Include="Views\AccountsPage.xaml">
+            <Generator>MSBuild:Compile</Generator>
+            <SubType>Designer</SubType>
+        </Page>
+        <Page Include="Views\DownloadsPage.xaml">
+            <Generator>MSBuild:Compile</Generator>
+            <SubType>Designer</SubType>
+        </Page>
+        <Page Include="Views\GamesPage.xaml">
+            <Generator>MSBuild:Compile</Generator>
+            <SubType>Designer</SubType>
+        </Page>
+        <Page Include="Views\HomePage.xaml">
+            <Generator>MSBuild:Compile</Generator>
+            <SubType>Designer</SubType>
+        </Page>
+        <Page Include="Views\CreateShortcutDialog.xaml">
+            <Generator>MSBuild:Compile</Generator>
+            <SubType>Designer</SubType>
+        </Page>
+        <Page Include="Views\ImportGameDialog.xaml">
+            <Generator>MSBuild:Compile</Generator>
+            <SubType>Designer</SubType>
+        </Page>
+        <Page Include="Views\LaunchGameDialog.xaml">
+            <Generator>MSBuild:Compile</Generator>
+            <SubType>Designer</SubType>
+        </Page>
+        <Page Include="Views\SettingsPage.xaml">
+            <Generator>MSBuild:Compile</Generator>
+            <SubType>Designer</SubType>
+        </Page>
+        <Compile Include="App.xaml.cs">
+            <DependentUpon>App.xaml</DependentUpon>
+            <SubType>Code</SubType>
+        </Compile>
+        <Compile Include="MainWindow.xaml.cs">
+            <DependentUpon>MainWindow.xaml</DependentUpon>
+            <SubType>Code</SubType>
+        </Compile>
+        <Compile Include="Views\AccountsPage.xaml.cs">
+            <DependentUpon>AccountsPage.xaml</DependentUpon>
+            <SubType>Code</SubType>
+        </Compile>
+        <Compile Include="Views\DownloadsPage.xaml.cs">
+            <DependentUpon>DownloadsPage.xaml</DependentUpon>
+            <SubType>Code</SubType>
+        </Compile>
+        <Compile Include="Views\GamesPage.xaml.cs">
+            <DependentUpon>GamesPage.xaml</DependentUpon>
+            <SubType>Code</SubType>
+        </Compile>
+        <Compile Include="Views\HomePage.xaml.cs">
+            <DependentUpon>HomePage.xaml</DependentUpon>
+            <SubType>Code</SubType>
+        </Compile>
+        <Compile Include="Views\CreateShortcutDialog.xaml.cs">
+            <DependentUpon>CreateShortcutDialog.xaml</DependentUpon>
+            <SubType>Code</SubType>
+        </Compile>
+        <Compile Include="Views\ImportGameDialog.xaml.cs">
+            <DependentUpon>ImportGameDialog.xaml</DependentUpon>
+            <SubType>Code</SubType>
+        </Compile>
+        <Compile Include="Views\LaunchGameDialog.xaml.cs">
+            <DependentUpon>LaunchGameDialog.xaml</DependentUpon>
+            <SubType>Code</SubType>
+        </Compile>
+        <Compile Include="Views\SettingsPage.xaml.cs">
+            <DependentUpon>SettingsPage.xaml</DependentUpon>
+            <SubType>Code</SubType>
+        </Compile>
+    </ItemGroup>
+    <ItemGroup>
+        <Compile Include="Auth\MpayAuthService.cs"/>
+        <Compile Include="Auth\MpayModels.cs"/>
+        <Compile Include="Auth\MpayOptions.cs"/>
+        <Compile Include="Common\AsyncRelayCommand.cs"/>
+        <Compile Include="Common\AppDialog.cs"/>
+        <Compile Include="Common\Converters\EnumToBooleanConverter.cs"/>
+        <Compile Include="Common\Converters\EnumToVisibilityConverter.cs"/>
+        <Compile Include="Common\Converters\InverseBooleanToVisibilityConverter.cs"/>
+        <Compile Include="Common\Interop\DwmApi.cs"/>
+        <Compile Include="Common\ObservableObject.cs"/>
+        <Compile Include="Common\RelayCommand.cs"/>
+        <Compile Include="Common\RemoteImage.cs"/>
+        <Compile Include="Models\DownloadJob.cs"/>
+        <Compile Include="Models\DownloadModels.cs"/>
+        <Compile Include="Models\DownloadTask.cs"/>
+        <Compile Include="Models\GameAccount.cs"/>
+        <Compile Include="Models\GameEntry.cs"/>
+        <Compile Include="Models\GameImportModels.cs"/>
+        <Compile Include="Models\GameStoreItem.cs"/>
+        <Compile Include="Models\LauncherAccount.cs"/>
+        <Compile Include="Models\LaunchModels.cs"/>
+        <Compile Include="Models\LibraryGame.cs"/>
+        <Compile Include="Models\StoreGoods.cs"/>
+        <Compile Include="Services\AccountStore.cs"/>
+        <Compile Include="Services\DeviceIdentity.cs"/>
+        <Compile Include="Services\DownloadManager.cs"/>
+        <Compile Include="Services\DownloadIndexParser.cs"/>
+        <Compile Include="Services\GameDownloadService.cs"/>
+        <Compile Include="Services\GameLaunchService.cs"/>
+        <Compile Include="Services\GameMaintenanceService.cs"/>
+        <Compile Include="Services\GameStoreService.cs"/>
+        <Compile Include="Services\HeadlessLaunchRunner.cs"/>
+        <Compile Include="Services\InstallRegistry.cs"/>
+        <Compile Include="Services\InstallStateRepair.cs"/>
+        <Compile Include="Services\LaunchArguments.cs"/>
+        <Compile Include="Services\NavigationService.cs"/>
+        <Compile Include="Services\NeteasePayloadCodec.cs"/>
+        <Compile Include="Services\SettingsStore.cs"/>
+        <Compile Include="Services\ShortcutService.cs"/>
+        <Compile Include="Services\TicketBridge.cs"/>
+        <Compile Include="Services\TicketService.cs"/>
+        <Compile Include="Services\Routes.cs"/>
+        <Compile Include="Services\ThemeService.cs"/>
+        <Compile Include="ViewModels\CreateShortcutViewModel.cs"/>
+        <Compile Include="ViewModels\AccountsViewModel.cs"/>
+        <Compile Include="ViewModels\DownloadsViewModel.cs"/>
+        <Compile Include="ViewModels\GamesViewModel.cs"/>
+        <Compile Include="ViewModels\HomeViewModel.cs"/>
+        <Compile Include="ViewModels\LaunchGameViewModel.cs"/>
+        <Compile Include="ViewModels\SettingsViewModel.cs"/>
+    </ItemGroup>
+    <ItemGroup>
+        <Compile Include="Properties\AssemblyInfo.cs">
+            <SubType>Code</SubType>
+        </Compile>
+        <Compile Include="Properties\Resources.Designer.cs">
+            <AutoGen>True</AutoGen>
+            <DesignTime>True</DesignTime>
+            <DependentUpon>Resources.resx</DependentUpon>
+        </Compile>
+        <EmbeddedResource Include="Properties\Resources.resx">
+            <Generator>ResXFileCodeGenerator</Generator>
+            <LastGenOutput>Resources.Designer.cs</LastGenOutput>
+        </EmbeddedResource>
+    </ItemGroup>
+    <ItemGroup>
+        <None Include="App.config"/>
+        <None Include="packages.config" />
+    </ItemGroup>
+    <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
+    <Import Project="..\packages\System.ValueTuple.4.6.2\build\net471\System.ValueTuple.targets" Condition="Exists('..\packages\System.ValueTuple.4.6.2\build\net471\System.ValueTuple.targets')" />
+    <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
+      <PropertyGroup>
+        <ErrorText>This project references NuGet package(s) that are missing on this computer. Enable NuGet Package Restore to download them.  For more information, see http://go.microsoft.com/fwlink/?LinkID=322105.The missing file is {0}.</ErrorText>
+      </PropertyGroup>
+      <Error Condition="!Exists('..\packages\System.ValueTuple.4.6.2\build\net471\System.ValueTuple.targets')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\System.ValueTuple.4.6.2\build\net471\System.ValueTuple.targets'))" />
+    </Target>
+</Project>
