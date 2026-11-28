@@ -80,7 +80,7 @@ namespace FeverLauncherClient.Auth
                 }
                 catch (MpayAuthException ex)
                 {
-                    throw new MpayAuthException("设备注册失败：" + ex.Message, ex.Json);
+                    throw new MpayAuthException("设备注册失败：" + ex.Message, ex.Json, ex.VerifyUrl);
                 }
 
                 JToken device = json["device"];
@@ -131,7 +131,7 @@ namespace FeverLauncherClient.Auth
                 string error = GetJsonError(json);
                 if (!string.IsNullOrEmpty(error))
                 {
-                    return SmsSendResult.Failed(error);
+                    return SmsSendResult.Failed(error, GetVerifyUrl(json));
                 }
 
                 return SmsSendResult.Success("验证码已发送。");
@@ -144,7 +144,7 @@ namespace FeverLauncherClient.Auth
                     return upstream;
                 }
 
-                return SmsSendResult.Failed(ex.Message);
+                return SmsSendResult.Failed(ex.Message, ex.VerifyUrl);
             }
             catch (OperationCanceledException)
             {
@@ -182,7 +182,8 @@ namespace FeverLauncherClient.Auth
                     return new SmsVerifyResult
                     {
                         Success = false,
-                        ErrorMessage = GetJsonError(json) ?? "验证码验证失败。"
+                        ErrorMessage = GetJsonError(json) ?? "验证码验证失败。",
+                        VerifyUrl = GetVerifyUrl(json)
                     };
                 }
 
@@ -194,7 +195,12 @@ namespace FeverLauncherClient.Auth
             }
             catch (MpayAuthException ex)
             {
-                return new SmsVerifyResult { Success = false, ErrorMessage = ex.Message };
+                return new SmsVerifyResult
+                {
+                    Success = false,
+                    ErrorMessage = ex.Message,
+                    VerifyUrl = ex.VerifyUrl
+                };
             }
             catch (Exception ex)
             {
@@ -227,7 +233,7 @@ namespace FeverLauncherClient.Auth
             }
             catch (MpayAuthException ex)
             {
-                return MpayLoginResult.Failed(ex.Message);
+                return MpayLoginResult.Failed(ex.Message, ex.VerifyUrl);
             }
             catch (Exception ex)
             {
@@ -277,7 +283,7 @@ namespace FeverLauncherClient.Auth
             }
             catch (MpayAuthException ex)
             {
-                return MpayLoginResult.Failed(ex.Message);
+                return MpayLoginResult.Failed(ex.Message, ex.VerifyUrl);
             }
             catch (Exception ex)
             {
@@ -304,7 +310,10 @@ namespace FeverLauncherClient.Auth
             string uuid = json["uuid"]?.ToString();
             if (string.IsNullOrEmpty(uuid))
             {
-                throw new MpayAuthException(GetJsonError(json) ?? "获取登录二维码失败。");
+                throw new MpayAuthException(
+                    GetJsonError(json) ?? "获取登录二维码失败。",
+                    json,
+                    GetVerifyUrl(json));
             }
 
             int interval = 1;
@@ -393,7 +402,7 @@ namespace FeverLauncherClient.Auth
             }
             catch (MpayAuthException ex)
             {
-                return MpayLoginResult.Failed(ex.Message);
+                return MpayLoginResult.Failed(ex.Message, ex.VerifyUrl);
             }
             catch (Exception ex)
             {
@@ -458,7 +467,7 @@ namespace FeverLauncherClient.Auth
 
                     if (!response.IsSuccessStatusCode)
                     {
-                        throw new MpayAuthException(BuildError(body, response), TryParseJson(body));
+                        throw CreateAuthException(body, response);
                     }
 
                     JObject json = TryParseJson(body);
@@ -488,7 +497,7 @@ namespace FeverLauncherClient.Auth
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new MpayAuthException(BuildError(body, response), TryParseJson(body));
+                    throw CreateAuthException(body, response);
                 }
 
                 JObject json = TryParseJson(body);
@@ -516,7 +525,7 @@ namespace FeverLauncherClient.Auth
                     string body = await response.Content
                         .ReadAsStringAsync()
                         .ConfigureAwait(false);
-                    throw new MpayAuthException(BuildError(body, response), TryParseJson(body));
+                    throw CreateAuthException(body, response);
                 }
 
                 return await response.Content
@@ -560,16 +569,13 @@ namespace FeverLauncherClient.Auth
             }
         }
 
-        private static string BuildError(string body, HttpResponseMessage response)
+        private static MpayAuthException CreateAuthException(string body, HttpResponseMessage response)
         {
             JObject json = TryParseJson(body);
-            string reason = json == null ? null : GetJsonError(json);
-            if (!string.IsNullOrEmpty(reason))
-            {
-                return reason;
-            }
-
-            return "请求失败（HTTP " + (int)response.StatusCode + "）。";
+            string message = json == null
+                ? "请求失败（HTTP " + (int)response.StatusCode + "）。"
+                : GetJsonError(json) ?? "请求失败（HTTP " + (int)response.StatusCode + "）。";
+            return new MpayAuthException(message, json, GetVerifyUrl(json));
         }
 
         private static string GetJsonError(JObject json)
@@ -590,13 +596,44 @@ namespace FeverLauncherClient.Auth
                 reason = json["message"]?.ToString();
             }
 
-            string verifyUrl = json["verify_url"]?.ToString();
-            if (!string.IsNullOrEmpty(verifyUrl))
+            return reason;
+        }
+
+        /// <summary>
+        /// Reads the web security-check URL the Mpay service returns when a
+        /// login is blocked for a suspected account risk (for example after
+        /// signing in from many different devices). The value is normalised to
+        /// an absolute http(s) URL so the shell can open it in the browser.
+        /// </summary>
+        private static string GetVerifyUrl(JObject json)
+        {
+            if (json == null)
             {
-                reason = string.IsNullOrEmpty(reason) ? "需要安全验证。" : reason + " 验证地址：" + verifyUrl;
+                return null;
             }
 
-            return reason;
+            string url = json["verify_url"]?.ToString();
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                return null;
+            }
+
+            url = url.Trim();
+            if (url.StartsWith("//", StringComparison.Ordinal))
+            {
+                return "https:" + url;
+            }
+
+            Uri absolute;
+            if (Uri.TryCreate(url, UriKind.Absolute, out absolute)
+                && (absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps))
+            {
+                return absolute.AbsoluteUri;
+            }
+
+            return url.StartsWith("/", StringComparison.Ordinal)
+                ? MpayOptions.Host + url
+                : MpayOptions.Host + "/" + url;
         }
 
         private static SmsSendResult TryBuildUpstreamResult(JObject json)
@@ -623,7 +660,9 @@ namespace FeverLauncherClient.Auth
             var user = json["user"] as JObject;
             if (user == null)
             {
-                return MpayLoginResult.Failed(GetJsonError(json) ?? "登录失败：服务器未返回账号信息。");
+                return MpayLoginResult.Failed(
+                    GetJsonError(json) ?? "登录失败：服务器未返回账号信息。",
+                    GetVerifyUrl(json));
             }
 
             string userId = user["id"]?.ToString();

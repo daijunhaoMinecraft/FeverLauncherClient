@@ -413,13 +413,47 @@
 
                     <ikw:SimpleStackPanel Grid.Row="3"
                                           Margin="0,16,0,0"
-                                          Orientation="Horizontal"
                                           Spacing="8"
                                           Visibility="{Binding HasStatus, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <ui:ProgressRing Width="16" Height="16"
-                                         IsActive="{Binding IsBusy}"
-                                         Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                        <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource LoginStatusTextStyle}"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <ui:ProgressRing Width="16"
+                                             Height="16"
+                                             Margin="0,2,8,0"
+                                             VerticalAlignment="Top"
+                                             IsActive="{Binding IsBusy}"
+                                             Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding StatusMessage}"
+                                       Style="{StaticResource LoginStatusTextStyle}"
+                                       VerticalAlignment="Top"/>
+                        </Grid>
+
+                        <!-- Security check URL: kept in a wrapping, selectable box so it is never clipped -->
+                        <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                CornerRadius="8"
+                                Padding="10,8"
+                                Visibility="{Binding HasVerifyUrl, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <ikw:SimpleStackPanel Spacing="8">
+                                <TextBox Text="{Binding VerifyUrl, Mode=OneWay}"
+                                         IsReadOnly="True"
+                                         TextWrapping="Wrap"
+                                         MaxHeight="78"
+                                         VerticalScrollBarVisibility="Auto"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         FontSize="12"
+                                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                         AutomationProperties.Name="安全验证地址"/>
+                                <Button Content="打开验证页面"
+                                        HorizontalAlignment="Left"
+                                        Padding="14,6"
+                                        Command="{Binding OpenVerifyUrlCommand}"/>
+                            </ikw:SimpleStackPanel>
+                        </Border>
                     </ikw:SimpleStackPanel>
                 </Grid>
             </Border>

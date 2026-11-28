@@ -3,7 +3,7 @@
 
 ![Image](/Image/README/draw_1.png)
 
-更简洁、更现代化、更美观、更易用的网易第三方发烧平台启动器, 支持使用手机号、邮箱密码、扫描登录
+更简洁、更现代化、更美观、更易用的网易第三方发烧平台启动器, 支持使用手机号、邮箱密码、扫码登录
 
 </div>
 
@@ -82,6 +82,26 @@
 </div>
 
  - 支持一键启动游戏(可以静默启动游戏, 不显示发烧平台)
+
+## 使用教程
+### 1. 前置条件
+在开始之前，请确保您的系统是支持.NET Framework 4.8支持库
+### 2. 快速开始 (Quick Start)
+
+打开 [Release](https://github.com/daijunhaoMinecraft/FeverLauncherClient/releases), 并下载 7z 文件, 然后将其解压, 之后打开 FeverLauncherClient.exe 即可
+
+<div align="center">
+
+![Image](/Image/README/PixPin_2026-11-28_21-14-24.png)
+下载对应文件
+
+![Image](/Image/README/PixPin_2026-11-28_21-13-42.png)
+解压文件
+
+![Image](/Image/README/PixPin_2026-11-28_21-14-04.png)
+打开文件
+
+</div>
 
 ## Star History
 

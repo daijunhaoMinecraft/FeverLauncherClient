@@ -29,6 +29,12 @@ namespace FeverLauncherClient.Auth
 
         public string UpstreamNumber { get; set; }
 
+        /// <summary>
+        /// Set when the server requires a web security check (for example when
+        /// the account is flagged as a risk). The UI opens it in the browser.
+        /// </summary>
+        public string VerifyUrl { get; set; }
+
         public static SmsSendResult Success(string message)
         {
             return new SmsSendResult { Status = SmsSendStatus.Success, Message = message };
@@ -45,9 +51,14 @@ namespace FeverLauncherClient.Auth
             };
         }
 
-        public static SmsSendResult Failed(string message)
+        public static SmsSendResult Failed(string message, string verifyUrl = null)
         {
-            return new SmsSendResult { Status = SmsSendStatus.Failed, Message = message };
+            return new SmsSendResult
+            {
+                Status = SmsSendStatus.Failed,
+                Message = message,
+                VerifyUrl = verifyUrl
+            };
         }
     }
 
@@ -58,6 +69,12 @@ namespace FeverLauncherClient.Auth
         public string Ticket { get; set; }
 
         public string ErrorMessage { get; set; }
+
+        /// <summary>
+        /// Set when the server requires a web security check. See
+        /// <see cref="SmsSendResult.VerifyUrl"/>.
+        /// </summary>
+        public string VerifyUrl { get; set; }
     }
 
     public sealed class MpayLoginResult
@@ -76,9 +93,20 @@ namespace FeverLauncherClient.Auth
 
         public string SauthJson { get; set; }
 
-        public static MpayLoginResult Failed(string message)
+        /// <summary>
+        /// Set when the server requires a web security check instead of
+        /// completing the login. See <see cref="SmsSendResult.VerifyUrl"/>.
+        /// </summary>
+        public string VerifyUrl { get; set; }
+
+        public static MpayLoginResult Failed(string message, string verifyUrl = null)
         {
-            return new MpayLoginResult { Success = false, ErrorMessage = message };
+            return new MpayLoginResult
+            {
+                Success = false,
+                ErrorMessage = message,
+                VerifyUrl = verifyUrl
+            };
         }
     }
 
@@ -117,11 +145,23 @@ namespace FeverLauncherClient.Auth
         }
 
         public MpayAuthException(string message, JObject json)
+            : this(message, json, null)
+        {
+        }
+
+        public MpayAuthException(string message, JObject json, string verifyUrl)
             : base(message)
         {
             Json = json;
+            VerifyUrl = verifyUrl;
         }
 
         public JObject Json { get; }
+
+        /// <summary>
+        /// Web security-check URL returned by the server, if any. See
+        /// <see cref="SmsSendResult.VerifyUrl"/>.
+        /// </summary>
+        public string VerifyUrl { get; }
     }
 }

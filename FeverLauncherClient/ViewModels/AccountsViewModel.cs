@@ -1,7 +1,9 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
@@ -39,6 +41,8 @@ namespace FeverLauncherClient.ViewModels
         private string _passwordAccount = string.Empty;
         private string _password = string.Empty;
 
+        private string _verifyUrl = string.Empty;
+
         private ImageSource _qrCodeImage;
         private string _qrStatusText = string.Empty;
         private bool _isQrLoading;
@@ -59,6 +63,7 @@ namespace FeverLauncherClient.ViewModels
             RefreshQrCommand = new RelayCommand(RefreshQrLogin);
             RemoveAccountCommand = new RelayCommand(RemoveAccount);
             SetCurrentCommand = new RelayCommand(SetCurrentAccount);
+            OpenVerifyUrlCommand = new RelayCommand(OpenVerifyUrlFromCommand);
 
             _store.Changed += OnStoreChanged;
         }
@@ -113,6 +118,8 @@ namespace FeverLauncherClient.ViewModels
         public ICommand RemoveAccountCommand { get; }
 
         public ICommand SetCurrentCommand { get; }
+
+        public ICommand OpenVerifyUrlCommand { get; }
 
         // ----------------- Panel state ----------------- //
 
@@ -184,6 +191,27 @@ namespace FeverLauncherClient.ViewModels
         {
             get { return _isSuccess; }
             private set { SetProperty(ref _isSuccess, value); }
+        }
+
+        /// <summary>
+        /// Security-check URL returned by the server when a login is blocked
+        /// (for example because the account signed in from many devices).
+        /// </summary>
+        public string VerifyUrl
+        {
+            get { return _verifyUrl; }
+            private set
+            {
+                if (SetProperty(ref _verifyUrl, value))
+                {
+                    OnPropertyChanged(nameof(HasVerifyUrl));
+                }
+            }
+        }
+
+        public bool HasVerifyUrl
+        {
+            get { return !string.IsNullOrEmpty(_verifyUrl); }
         }
 
         // ----------------- Phone form ----------------- //
@@ -375,6 +403,7 @@ namespace FeverLauncherClient.ViewModels
             }
 
             IsBusy = true;
+            VerifyUrl = string.Empty;
             SetStatus("正在发送验证码...");
 
             try
@@ -400,7 +429,7 @@ namespace FeverLauncherClient.ViewModels
                                      + "\n\n发送完成后点击下方“我已发送，检查状态”。";
                     SetStatus("需要上行短信验证。", true);
                 }
-                else
+                else if (!ShowSecurityVerification(result.VerifyUrl, result.Message))
                 {
                     SetStatus(result.Message, true);
                 }
@@ -427,6 +456,7 @@ namespace FeverLauncherClient.ViewModels
             string upstream = _isUpstreamRequired ? UpstreamContent : string.Empty;
 
             IsBusy = true;
+            VerifyUrl = string.Empty;
             SetStatus(_isUpstreamRequired ? "正在检查上行验证状态..." : "正在验证短信验证码...");
 
             try
@@ -439,7 +469,11 @@ namespace FeverLauncherClient.ViewModels
 
                 if (!verify.Success)
                 {
-                    SetStatus(verify.ErrorMessage, true);
+                    if (!ShowSecurityVerification(verify.VerifyUrl, verify.ErrorMessage))
+                    {
+                        SetStatus(verify.ErrorMessage, true);
+                    }
+
                     return;
                 }
 
@@ -451,7 +485,11 @@ namespace FeverLauncherClient.ViewModels
 
                 if (!result.Success)
                 {
-                    SetStatus(result.ErrorMessage, true);
+                    if (!ShowSecurityVerification(result.VerifyUrl, result.ErrorMessage))
+                    {
+                        SetStatus(result.ErrorMessage, true);
+                    }
+
                     return;
                 }
 
@@ -470,6 +508,7 @@ namespace FeverLauncherClient.ViewModels
         private async Task LoginWithPasswordAsync()
         {
             IsBusy = true;
+            VerifyUrl = string.Empty;
             SetStatus("正在登录...");
 
             try
@@ -481,7 +520,11 @@ namespace FeverLauncherClient.ViewModels
 
                 if (!result.Success)
                 {
-                    SetStatus(result.ErrorMessage, true);
+                    if (!ShowSecurityVerification(result.VerifyUrl, result.ErrorMessage))
+                    {
+                        SetStatus(result.ErrorMessage, true);
+                    }
+
                     return;
                 }
 
@@ -602,7 +645,11 @@ namespace FeverLauncherClient.ViewModels
                         MpayLoginResult result = await _auth.ExchangeQrLoginAsync(query.Code, token);
                         if (!result.Success)
                         {
-                            SetStatus(result.ErrorMessage, true);
+                            if (!ShowSecurityVerification(result.VerifyUrl, result.ErrorMessage))
+                            {
+                                SetStatus(result.ErrorMessage, true);
+                            }
+
                             QrStatusText = "登录失败，请刷新二维码。";
                         }
                         else
@@ -629,6 +676,18 @@ namespace FeverLauncherClient.ViewModels
             catch (OperationCanceledException)
             {
                 // Panel closed or the QR code was refreshed.
+            }
+            catch (MpayAuthException ex)
+            {
+                if (ShowSecurityVerification(ex.VerifyUrl, ex.Message))
+                {
+                    QrStatusText = "需要完成安全验证，请在浏览器中操作。";
+                }
+                else
+                {
+                    SetStatus("二维码登录失败：" + ex.Message, true);
+                    QrStatusText = "获取二维码失败";
+                }
             }
             catch (Exception ex)
             {
@@ -766,7 +825,72 @@ namespace FeverLauncherClient.ViewModels
 
         private void ClearStatus()
         {
+            VerifyUrl = string.Empty;
             SetStatus(null);
+        }
+
+        // ----------------- Security verification ----------------- //
+
+        /// <summary>
+        /// Surfaces a server-side security check: stores the verification URL,
+        /// opens it in the default browser and shows a message that fits the
+        /// login panel. Returns false when no verification is required.
+        /// </summary>
+        private bool ShowSecurityVerification(string verifyUrl, string message)
+        {
+            if (string.IsNullOrWhiteSpace(verifyUrl))
+            {
+                return false;
+            }
+
+            VerifyUrl = verifyUrl.Trim();
+
+            var status = new StringBuilder();
+            status.Append(string.IsNullOrWhiteSpace(message)
+                ? "账号存在安全风险，请完成安全验证。"
+                : message.Trim());
+            status.Append('\n');
+            status.Append('\n');
+            status.Append(OpenVerifyUrl()
+                ? "已在浏览器中打开安全验证页面，完成验证后请重新登录。"
+                : "无法自动打开浏览器，请点击“打开验证页面”或复制验证地址后手动打开。");
+
+            SetStatus(status.ToString(), true);
+            return true;
+        }
+
+        private bool OpenVerifyUrl()
+        {
+            if (!IsHttpUrl(_verifyUrl))
+            {
+                return false;
+            }
+
+            try
+            {
+                Process.Start(new ProcessStartInfo(_verifyUrl) { UseShellExecute = true });
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private void OpenVerifyUrlFromCommand()
+        {
+            if (!OpenVerifyUrl())
+            {
+                SetStatus("无法打开验证页面，请复制验证地址后手动在浏览器中打开。", true);
+            }
+        }
+
+        private static bool IsHttpUrl(string url)
+        {
+            Uri uri;
+            return !string.IsNullOrWhiteSpace(url)
+                   && Uri.TryCreate(url.Trim(), UriKind.Absolute, out uri)
+                   && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
         }
 
         private void RaiseCommandStates()
