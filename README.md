@@ -88,7 +88,7 @@
 在开始之前，请确保您的系统是支持.NET Framework 4.8支持库
 ### 2. 快速开始 (Quick Start)
 
-打开 [Release](https://github.com/daijunhaoMinecraft/FeverLauncherClient/releases), 并下载 7z 文件, 然后将其解压, 之后打开 FeverLauncherClient.exe 即可
+打开 [Release](https://github.com/daijunhaoMinecraft/FeverLauncherClient/releases), 并下载 7z 文件, 然后将其解压, 之后**以管理员身份运行**打开 FeverLauncherClient.exe 即可
 
 <div align="center">
 
@@ -99,7 +99,7 @@
 解压文件
 
 ![Image](/Image/README/PixPin_2026-11-28_21-14-04.png)
-打开文件
+**以管理员身份运行**打开文件
 
 </div>
 
