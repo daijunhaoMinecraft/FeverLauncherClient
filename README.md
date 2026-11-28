@@ -7,6 +7,23 @@
 
 </div>
 
+## 下载方式
+| 下载方式 | 获取内容 | 说明 |
+| :--- | :--- | :--- |
+| [稳定版 Release](https://github.com/daijunhaoMinecraft/FeverLauncherClient/releases/latest) | 正式版本 | 推荐日常使用，版本相对稳定 |
+
+
+## 免责声明
+
+**本项目仅供学习交流使用, 严禁用于非法用途/商业/倒卖等多类用途使用**
+
+本项目使用 GPL 3 开源, 也就是说你可以发布你修改本项目后的文件, 需要开源(**不得以任何方式阻止玩家获取源代码,包括但不限于倒卖等行为**), 当然可以在你的项目贴上你的赞助地址, 只不过需要贴上项目引用的是[这个项目的开源地址](https://github.com/daijunhaoMinecraft/FeverLauncherClient)与作者名称
+
+如遇到软件功能类bug/提交一些建议等建议你提交[Issues](https://github.com/daijunhaoMinecraft/FeverLauncherClient/issues)同时提交功能的时候请确保这个功能可以被实现(推荐提交的是PR,作者实现不了功能的会直接关闭Issue)
+
+## 讨论群聊
+[QQ Group](https://qm.qq.com/q/3EiKyU7pDi)
+
 ## 截图
 
 <div align="center">
@@ -65,3 +82,13 @@
 </div>
 
  - 支持一键启动游戏(可以静默启动游戏, 不显示发烧平台)
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=daijunhaominecraft%2Ffeverlauncherclient&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=daijunhaominecraft/feverlauncherclient&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=daijunhaominecraft/feverlauncherclient&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=daijunhaominecraft/feverlauncherclient&type=date&legend=top-left" />
+ </picture>
+</a>
