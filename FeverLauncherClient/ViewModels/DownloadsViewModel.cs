@@ -36,6 +36,7 @@ namespace FeverLauncherClient.ViewModels
             BackCommand = new RelayCommand(Back);
             PauseCommand = new RelayCommand(Pause);
             ResumeCommand = new RelayCommand(Resume);
+            RetryCommand = new RelayCommand(Retry);
             CancelCommand = new AsyncRelayCommand(CancelAsync);
             DeleteCommand = new AsyncRelayCommand(DeleteAsync);
             ClearRecordCommand = new AsyncRelayCommand(ClearRecordAsync);
@@ -153,6 +154,8 @@ namespace FeverLauncherClient.ViewModels
 
         public ICommand ResumeCommand { get; }
 
+        public ICommand RetryCommand { get; }
+
         public ICommand CancelCommand { get; }
 
         public ICommand DeleteCommand { get; }
@@ -217,6 +220,25 @@ namespace FeverLauncherClient.ViewModels
             {
                 _manager.ResumeAsync(job);
             }
+        }
+
+        /// <summary>
+        /// Retries a failed task. Completed chunks are still in the resume
+        /// journal, so only the missing ones are downloaded again.
+        /// </summary>
+        private void Retry(object parameter)
+        {
+            var job = parameter as DownloadJob ?? _selectedJob;
+            if (job == null || job.IsRunning)
+            {
+                return;
+            }
+
+            // Drop the stale error so the panel does not keep showing the
+            // previous failure while the retry runs.
+            job.HasError = false;
+            job.ErrorText = string.Empty;
+            _manager.ResumeAsync(job);
         }
 
         private async Task CancelAsync(object parameter)

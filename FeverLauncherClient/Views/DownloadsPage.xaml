@@ -34,6 +34,9 @@
                 <DataTrigger Binding="{Binding Status}" Value="下载中">
                     <Setter Property="Foreground" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
                 </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="重试中">
+                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="已完成">
                     <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}"/>
                 </DataTrigger>
@@ -42,6 +45,16 @@
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="失败">
                     <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="RetryTextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/>
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsRetrying}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -288,6 +301,13 @@
                                         Command="{Binding ResumeCommand}"
                                         CommandParameter="{Binding SelectedJob}"
                                         Visibility="{Binding SelectedJob.CanResume, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                <Button Content="重试"
+                                        Padding="14,5"
+                                        ToolTip="已完成的区块会被跳过，只重新下载失败的区块"
+                                        AutomationProperties.Name="重试下载"
+                                        Command="{Binding RetryCommand}"
+                                        CommandParameter="{Binding SelectedJob}"
+                                        Visibility="{Binding SelectedJob.CanRetry, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                                 <Button Content="打开目录"
                                         Padding="14,5"
                                         AutomationProperties.Name="打开下载目录"
@@ -442,6 +462,10 @@
                                                           VerticalAlignment="Center"
                                                           Margin="0,0,14,0"
                                                           HorizontalAlignment="Right">
+                                        <TextBlock Text="{Binding RetryText}"
+                                                   Style="{StaticResource RetryTextStyle}"
+                                                   FontSize="12"
+                                                   HorizontalAlignment="Right"/>
                                         <TextBlock Text="{Binding ProgressText}"
                                                    Style="{StaticResource CaptionTextBlockStyle}"
                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"

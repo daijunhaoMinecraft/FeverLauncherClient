@@ -240,7 +240,13 @@ namespace FeverLauncherClient.Models
         public bool HasError
         {
             get { return _hasError; }
-            set { SetProperty(ref _hasError, value); }
+            set
+            {
+                if (SetProperty(ref _hasError, value))
+                {
+                    OnPropertyChanged(nameof(CanRetry));
+                }
+            }
         }
 
         /// <summary>True when this task's download record can be dropped (files stay).</summary>
@@ -257,6 +263,16 @@ namespace FeverLauncherClient.Models
         public bool CanResume
         {
             get { return _isPaused || (!_isRunning && !_isCompleted && !_isPreparing); }
+        }
+
+        /// <summary>
+        /// A failed download shows "重试" instead of "继续下载": the resume
+        /// journal keeps the chunks that already landed, so the retry only
+        /// fetches what is missing.
+        /// </summary>
+        public bool CanRetry
+        {
+            get { return _hasError && !_isRunning && !_isPaused && !_isCompleted; }
         }
 
         public bool CanCancel
@@ -346,6 +362,7 @@ namespace FeverLauncherClient.Models
         {
             OnPropertyChanged(nameof(CanPause));
             OnPropertyChanged(nameof(CanResume));
+            OnPropertyChanged(nameof(CanRetry));
             OnPropertyChanged(nameof(CanCancel));
             OnPropertyChanged(nameof(CanDelete));
             OnPropertyChanged(nameof(CanClearRecord));

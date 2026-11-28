@@ -52,7 +52,7 @@
                 </ikw:SimpleStackPanel>
             </ui:SettingsCard>
             <ui:SettingsCard Header="并行下载文件数"
-                             Description="同时下载的文件数量，默认 5 个"
+                             Description="同时下载的文件数量，默认 1 个"
                              Margin="0,0,0,4">
                 <ui:SettingsCard.HeaderIcon>
                     <ui:FontIcon Glyph="&#xE8A5;"/>
@@ -63,7 +63,7 @@
                           SelectedItem="{Binding ParallelFiles, Mode=TwoWay}"/>
             </ui:SettingsCard>
             <ui:SettingsCard Header="单文件下载线程数"
-                             Description="每个文件同时下载的分块数量，默认 16 个"
+                             Description="每个文件同时下载的分块数量，默认 8 个"
                              Margin="0,0,0,4">
                 <ui:SettingsCard.HeaderIcon>
                     <ui:FontIcon Glyph="&#xE896;"/>
@@ -72,6 +72,45 @@
                           AutomationProperties.Name="单文件下载线程数"
                           ItemsSource="{Binding FileThreadOptions}"
                           SelectedItem="{Binding FileThreads, Mode=TwoWay}"/>
+            </ui:SettingsCard>
+            <ui:SettingsCard Header="下载失败重试次数"
+                             Description="{Binding RetrySummaryText}"
+                             Margin="0,0,0,4">
+                <ui:SettingsCard.HeaderIcon>
+                    <ui:FontIcon Glyph="&#xE72C;"/>
+                </ui:SettingsCard.HeaderIcon>
+                <ComboBox Width="120"
+                          AutomationProperties.Name="下载失败重试次数"
+                          ItemsSource="{Binding RetryCountOptions}"
+                          SelectedItem="{Binding DownloadRetryCount, Mode=TwoWay}"/>
+            </ui:SettingsCard>
+            <ui:SettingsCard Header="重试等待时间"
+                             Description="每次重试前的等待基数，重试越多等待越久，避免同时重试把服务器压垮"
+                             Margin="0,0,0,4">
+                <ui:SettingsCard.HeaderIcon>
+                    <ui:FontIcon Glyph="&#xE823;"/>
+                </ui:SettingsCard.HeaderIcon>
+                <ComboBox Width="120"
+                          AutomationProperties.Name="重试等待时间"
+                          ItemsSource="{Binding RetryBackoffOptions}"
+                          SelectedItem="{Binding DownloadRetryBackoffMs, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Converter={StaticResource RetryDelayConverter}}"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </ui:SettingsCard>
+            <ui:SettingsCard Header="最大同时连接数"
+                             Description="所有下载任务合计的并发请求上限，设置过高在网络较差时更容易失败"
+                             Margin="0,0,0,4">
+                <ui:SettingsCard.HeaderIcon>
+                    <ui:FontIcon Glyph="&#xE969;"/>
+                </ui:SettingsCard.HeaderIcon>
+                <ComboBox Width="120"
+                          AutomationProperties.Name="最大同时连接数"
+                          ItemsSource="{Binding MaxConnectionOptions}"
+                          SelectedItem="{Binding MaxConnections, Mode=TwoWay}"/>
             </ui:SettingsCard>
             <ui:SettingsCard Header="跳过文件完整性校验"
                              Description="启动游戏前不校验文件，也不自动更新游戏文件（启动更快）"

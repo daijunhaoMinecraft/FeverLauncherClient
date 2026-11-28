@@ -574,7 +574,10 @@ namespace FeverLauncherClient.Services
             var options = new DownloadOptions
             {
                 MaxParallelFiles = SettingsStore.Instance.MaxParallelFiles,
-                FileThreads = SettingsStore.Instance.FileThreads
+                FileThreads = SettingsStore.Instance.FileThreads,
+                RetryCount = SettingsStore.Instance.DownloadRetryCount,
+                RetryBackoffMs = SettingsStore.Instance.DownloadRetryBackoffMs,
+                MaxConnections = SettingsStore.Instance.MaxConnections
             };
 
             var downloadProgress = new Progress<DownloadProgressReport>(report =>

@@ -20,6 +20,9 @@ namespace FeverLauncherClient.Services
         private string _downloadDirectory;
         private int _maxParallelFiles;
         private int _fileThreads;
+        private int _downloadRetryCount;
+        private int _downloadRetryBackoffMs;
+        private int _maxConnections;
         private bool _skipIntegrityCheck;
 
         private SettingsStore()
@@ -27,6 +30,9 @@ namespace FeverLauncherClient.Services
             _downloadDirectory = DefaultDownloadDirectory;
             _maxParallelFiles = DefaultMaxParallelFiles;
             _fileThreads = DefaultFileThreads;
+            _downloadRetryCount = DefaultDownloadRetryCount;
+            _downloadRetryBackoffMs = DefaultDownloadRetryBackoffMs;
+            _maxConnections = DefaultMaxConnections;
             _skipIntegrityCheck = false;
             Load();
         }
@@ -36,9 +42,25 @@ namespace FeverLauncherClient.Services
             get { return LazyInstance.Value; }
         }
 
-        public const int DefaultMaxParallelFiles = 5;
+        public const int DefaultMaxParallelFiles = 1;
 
-        public const int DefaultFileThreads = 16;
+        public const int DefaultFileThreads = 8;
+
+        /// <summary>Total attempts per transfer, so 3 means one try plus two retries.</summary>
+        public const int DefaultDownloadRetryCount = 3;
+
+        public const int DefaultDownloadRetryBackoffMs = 1000;
+
+        /// <summary>Upper bound of concurrent HTTP requests over all downloads.</summary>
+        public const int DefaultMaxConnections = 16;
+
+        public const int MinDownloadRetryCount = 1;
+
+        public const int MaxDownloadRetryCount = 10;
+
+        public const int MinDownloadRetryBackoffMs = 0;
+
+        public const int MaxDownloadRetryBackoffMs = 30000;
 
         public static string DefaultDownloadDirectory
         {
@@ -94,6 +116,54 @@ namespace FeverLauncherClient.Services
             {
                 int normalized = Math.Max(1, Math.Min(64, value));
                 if (SetProperty(ref _fileThreads, normalized))
+                {
+                    Save();
+                    RaiseChanged();
+                }
+            }
+        }
+
+        /// <summary>How many attempts are made when downloading a chunk.</summary>
+        public int DownloadRetryCount
+        {
+            get { return _downloadRetryCount; }
+            set
+            {
+                int normalized = Math.Max(MinDownloadRetryCount, Math.Min(MaxDownloadRetryCount, value));
+                if (SetProperty(ref _downloadRetryCount, normalized))
+                {
+                    Save();
+                    RaiseChanged();
+                }
+            }
+        }
+
+        /// <summary>Base delay in milliseconds between chunk download retries.</summary>
+        public int DownloadRetryBackoffMs
+        {
+            get { return _downloadRetryBackoffMs; }
+            set
+            {
+                int normalized = Math.Max(MinDownloadRetryBackoffMs, Math.Min(MaxDownloadRetryBackoffMs, value));
+                if (SetProperty(ref _downloadRetryBackoffMs, normalized))
+                {
+                    Save();
+                    RaiseChanged();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Upper bound of concurrent HTTP requests across every running download.
+        /// Lowering it trades a little speed for stability on slow networks.
+        /// </summary>
+        public int MaxConnections
+        {
+            get { return _maxConnections; }
+            set
+            {
+                int normalized = Math.Max(1, Math.Min(64, value));
+                if (SetProperty(ref _maxConnections, normalized))
                 {
                     Save();
                     RaiseChanged();
@@ -165,6 +235,28 @@ namespace FeverLauncherClient.Services
                     _fileThreads = Math.Max(1, Math.Min(64, threads.Value<int>()));
                 }
 
+                JToken retryCount = json["download_retry_count"];
+                if (retryCount != null && retryCount.Type != JTokenType.Null)
+                {
+                    _downloadRetryCount = Math.Max(
+                        MinDownloadRetryCount,
+                        Math.Min(MaxDownloadRetryCount, retryCount.Value<int>()));
+                }
+
+                JToken retryBackoff = json["download_retry_backoff_ms"];
+                if (retryBackoff != null && retryBackoff.Type != JTokenType.Null)
+                {
+                    _downloadRetryBackoffMs = Math.Max(
+                        MinDownloadRetryBackoffMs,
+                        Math.Min(MaxDownloadRetryBackoffMs, retryBackoff.Value<int>()));
+                }
+
+                JToken connections = json["max_connections"];
+                if (connections != null && connections.Type != JTokenType.Null)
+                {
+                    _maxConnections = Math.Max(1, Math.Min(64, connections.Value<int>()));
+                }
+
                 JToken skipIntegrity = json["skip_integrity_check"];
                 if (skipIntegrity != null && skipIntegrity.Type != JTokenType.Null)
                 {
@@ -192,6 +284,9 @@ namespace FeverLauncherClient.Services
                     ["download_directory"] = _downloadDirectory,
                     ["max_parallel_files"] = _maxParallelFiles,
                     ["file_threads"] = _fileThreads,
+                    ["download_retry_count"] = _downloadRetryCount,
+                    ["download_retry_backoff_ms"] = _downloadRetryBackoffMs,
+                    ["max_connections"] = _maxConnections,
                     ["skip_integrity_check"] = _skipIntegrityCheck
                 };
                 File.WriteAllText(SettingsPath, json.ToString(Formatting.Indented));

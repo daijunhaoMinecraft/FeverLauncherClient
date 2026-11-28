@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using FeverLauncherClient.Common;
+using FeverLauncherClient.Services;
 
 namespace FeverLauncherClient.Models
 {
@@ -230,9 +231,53 @@ namespace FeverLauncherClient.Models
     /// <summary>Tunes how many files and chunks are downloaded at the same time.</summary>
     public sealed class DownloadOptions
     {
-        public int MaxParallelFiles { get; set; } = 5;
+        private static readonly Random Jitter = new Random();
 
-        public int FileThreads { get; set; } = 16;
+        public int MaxParallelFiles { get; set; } = SettingsStore.DefaultMaxParallelFiles;
+
+        public int FileThreads { get; set; } = SettingsStore.DefaultFileThreads;
+
+        /// <summary>Total attempts per transfer (1 = no retry).</summary>
+        public int RetryCount { get; set; } = SettingsStore.DefaultDownloadRetryCount;
+
+        /// <summary>Base delay of the exponential retry backoff, in milliseconds.</summary>
+        public int RetryBackoffMs { get; set; } = SettingsStore.DefaultDownloadRetryBackoffMs;
+
+        /// <summary>
+        /// Upper bound of HTTP requests that may run at the same time. Several
+        /// files download in parallel and every file uses several chunk threads,
+        /// so without a shared cap the server and the local connection pool are
+        /// easily flooded, which is what made downloads fail at high concurrency.
+        /// </summary>
+        public int MaxConnections { get; set; } = SettingsStore.DefaultMaxConnections;
+
+        /// <summary>
+        /// Delay before the next attempt: 0 for the first retry, then growing
+        /// exponentially with a little jitter so parallel chunks that failed
+        /// together do not retry in lockstep.
+        /// </summary>
+        public int GetRetryDelayMs(int retryNumber)
+        {
+            if (RetryBackoffMs <= 0 || retryNumber <= 0)
+            {
+                return 0;
+            }
+
+            double delay = RetryBackoffMs * Math.Pow(2, Math.Min(retryNumber - 1, 5));
+            if (delay > 30000)
+            {
+                delay = 30000;
+            }
+
+            // +0..30% jitter: keeps the average close to the configured base.
+            double jitter;
+            lock (Jitter)
+            {
+                jitter = Jitter.NextDouble();
+            }
+
+            return (int)(delay + jitter * delay * 0.3);
+        }
     }
 
     /// <summary>Overall download progress snapshot.</summary>
@@ -265,6 +310,15 @@ namespace FeverLauncherClient.Models
         public double Progress { get; set; }
 
         public string Status { get; set; }
+
+        /// <summary>Attempt that is being made, 0 when the file is not retried.</summary>
+        public int RetryAttempt { get; set; }
+
+        /// <summary>Allowed attempts, used to describe a retry in the file list.</summary>
+        public int RetryAttempts { get; set; }
+
+        /// <summary>Short retry note, e.g. "第 2/3 次重试".</summary>
+        public string RetryText { get; set; }
     }
 
     /// <summary>Result of a whole download run.</summary>
@@ -303,12 +357,15 @@ namespace FeverLauncherClient.Models
         private string _status;
         private long _downloadedBytes;
         private double _progress;
+        private int _retryAttempt;
+        private string _retryText;
 
         public DownloadFileItem(string name, long size)
         {
             Name = name;
             Size = size;
             _status = "等待中";
+            _retryText = string.Empty;
         }
 
         public string Name { get; private set; }
@@ -324,6 +381,7 @@ namespace FeverLauncherClient.Models
                 {
                     OnPropertyChanged(nameof(IsActive));
                     OnPropertyChanged(nameof(IsFinished));
+                    OnPropertyChanged(nameof(IsRetrying));
                 }
             }
         }
@@ -338,6 +396,20 @@ namespace FeverLauncherClient.Models
                     OnPropertyChanged(nameof(SizeText));
                 }
             }
+        }
+
+        /// <summary>Current attempt number of this file (0 until it is retried).</summary>
+        public int RetryAttempt
+        {
+            get { return _retryAttempt; }
+            set { SetProperty(ref _retryAttempt, value); }
+        }
+
+        /// <summary>Short retry note of the file, e.g. "第 2/3 次重试".</summary>
+        public string RetryText
+        {
+            get { return _retryText; }
+            set { SetProperty(ref _retryText, value); }
         }
 
         public double Progress
@@ -373,6 +445,12 @@ namespace FeverLauncherClient.Models
         public bool IsActive
         {
             get { return string.Equals(_status, "下载中", StringComparison.Ordinal); }
+        }
+
+        /// <summary>True while the file is waiting for the next attempt.</summary>
+        public bool IsRetrying
+        {
+            get { return string.Equals(_status, "重试中", StringComparison.Ordinal); }
         }
 
         public bool IsFinished
@@ -425,9 +503,14 @@ namespace FeverLauncherClient.Models
                 Status = update.Status;
             }
 
+            RetryAttempt = update.RetryAttempt;
+            RetryText = update.RetryText ?? string.Empty;
+
             if (Size > 0)
             {
-                Progress = Math.Max(0, Math.Min(100, (update.DownloadedBytes * 100.0) / Size));
+                // Use the stored byte count, not the payload: a retry update only
+                // carries the status and must not reset the file's progress bar.
+                Progress = Math.Max(0, Math.Min(100, (DownloadedBytes * 100.0) / Size));
             }
 
             if (IsFinished && string.Equals(Status, "已完成", StringComparison.Ordinal))

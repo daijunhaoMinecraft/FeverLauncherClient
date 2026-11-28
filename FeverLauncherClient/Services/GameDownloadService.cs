@@ -20,15 +20,41 @@ using Newtonsoft.Json.Linq;
 namespace FeverLauncherClient.Services
 {
     /// <summary>Raised when a manifest or a chunk cannot be processed.</summary>
-    public sealed class GameDownloadException : Exception
+    public class GameDownloadException : Exception
     {
         public GameDownloadException(string message)
             : base(message)
         {
+            IsTransient = true;
         }
 
         public GameDownloadException(string message, Exception inner)
             : base(message, inner)
+        {
+            IsTransient = true;
+        }
+
+        public GameDownloadException(string message, Exception inner, bool isTransient)
+            : base(message, inner)
+        {
+            IsTransient = isTransient;
+        }
+
+        /// <summary>
+        /// False for failures that cannot be fixed by repeating the request
+        /// (HTTP 4xx other than timeout/rate limit, malformed manifest, ...).
+        /// </summary>
+        public bool IsTransient { get; private set; }
+    }
+
+    /// <summary>
+    /// Raised when a downloaded file does not match the manifest MD5. Never
+    /// transient: the file has to be downloaded again from its first byte.
+    /// </summary>
+    public sealed class FileContentMismatchException : GameDownloadException
+    {
+        public FileContentMismatchException(string message)
+            : base(message, null, false)
         {
         }
     }
@@ -56,6 +82,16 @@ namespace FeverLauncherClient.Services
             new Lazy<GameDownloadService>(() => new GameDownloadService());
 
         private static readonly HttpClient Client = CreateClient();
+
+        /// <summary>
+        /// Shared cap for in-flight chunk requests. Every download job counts
+        /// here, so raising the parallel file count alone cannot flood the
+        /// server, which is what used to turn high concurrency into failures.
+        /// </summary>
+        private static readonly ConnectionThrottle Throttle = new ConnectionThrottle();
+
+        /// <summary>Chunk request timeout; a stuck request must fail fast so it can be retried.</summary>
+        private static readonly TimeSpan ChunkRequestTimeout = TimeSpan.FromSeconds(15);
 
         public static GameDownloadService Instance
         {
@@ -275,6 +311,8 @@ namespace FeverLauncherClient.Services
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                 + Path.DirectorySeparatorChar;
 
+            ApplyConnectionLimit(options);
+
             var store = new DownloadProgressStore(Path.Combine(targetDirectory, ".download_progress.json"));
             var reporter = new ProgressReporter(progress, manifest.TotalBytes, manifest.Files.Count);
             var result = new DownloadResult
@@ -455,6 +493,11 @@ namespace FeverLauncherClient.Services
                 cancellationToken);
         }
 
+        /// <summary>
+        /// Downloads one file, retrying the whole file transfer when a chunk
+        /// runs out of its own attempts. The chunk journal makes the retry
+        /// cheap: chunks that already landed are not fetched again.
+        /// </summary>
         private async Task<bool> DownloadFileAsync(
             ManifestFile file,
             string path,
@@ -488,13 +531,80 @@ namespace FeverLauncherClient.Services
             }
 
             var fileProgress = new FileProgressReporter(file.Name, file.StageSize, fileUpdate);
+            var accounting = new FileByteAccounting(reporter, fileProgress);
+            int maxAttempts = Math.Max(1, options.RetryCount);
 
-            byte[] indexPayload = await GetBytesAsync(file.IndexUrl, cancellationToken).ConfigureAwait(false);
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    await DownloadFileAttemptAsync(
+                            file,
+                            path,
+                            aesKey,
+                            store,
+                            accounting,
+                            options,
+                            cancellationToken)
+                        .ConfigureAwait(false);
+                    break;
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    // A content mismatch is not worth retrying chunk by chunk, but
+                    // the whole file may well succeed when fetched again.
+                    bool canRetry = IsRetryable(ex) || ex is FileContentMismatchException;
+                    if (!canRetry || attempt >= maxAttempts)
+                    {
+                        throw BuildTransferFailure("文件 " + file.Name, attempt, maxAttempts, ex);
+                    }
+
+                    // A file that no longer matches its MD5 has to start over, so
+                    // undo the bytes reported for it before trying again.
+                    if (ex is FileContentMismatchException)
+                    {
+                        store.RemoveFile(file.Name);
+                        accounting.Reset();
+                    }
+
+                    NotifyRetry(fileUpdate, file, attempt, maxAttempts);
+                    await DelayAsync(options.GetRetryDelayMs(attempt), cancellationToken)
+                        .ConfigureAwait(false);
+                }
+            }
+
+            store.RemoveFile(file.Name);
+            return false;
+        }
+
+        /// <summary>One attempt of the file transfer, from the index to the MD5 check.</summary>
+        private async Task DownloadFileAttemptAsync(
+            ManifestFile file,
+            string path,
+            string aesKey,
+            DownloadProgressStore store,
+            FileByteAccounting accounting,
+            DownloadOptions options,
+            CancellationToken cancellationToken)
+        {
+            byte[] indexPayload = await GetBytesAsyncWithRetry(
+                    file.IndexUrl,
+                    options,
+                    cancellationToken)
+                .ConfigureAwait(false);
+
             byte[] indexData = NeteasePayloadCodec.Decode(indexPayload, aesKey, file.CompressMethod);
             FileChunkIndex index = DownloadIndexParser.Parse(indexData);
             if (index.ChunkUrls.Count == 0)
             {
-                throw new GameDownloadException("文件索引中没有可用的下载分块。");
+                throw new GameDownloadException(
+                    "文件索引中没有可用的下载分块。",
+                    null,
+                    false);
             }
 
             var chunkBlocks = new Dictionary<string, List<ChunkBlock>>(StringComparer.Ordinal);
@@ -518,24 +628,20 @@ namespace FeverLauncherClient.Services
             EnsureFileSize(path, file.StageSize);
 
             HashSet<string> completedChunks = store.GetCompletedChunks(file.Name);
-            long skippedBytes = 0;
+            long journalBytes = 0;
             var pending = new List<KeyValuePair<string, string>>();
             foreach (KeyValuePair<string, string> pair in index.ChunkUrls)
             {
                 if (completedChunks.Contains(pair.Key))
                 {
-                    skippedBytes += SumBlockSize(chunkBlocks, pair.Key);
+                    journalBytes += SumBlockSize(chunkBlocks, pair.Key);
                     continue;
                 }
 
                 pending.Add(pair);
             }
 
-            if (skippedBytes > 0)
-            {
-                reporter.AddSkippedBytes(skippedBytes);
-                fileProgress.AddSkipped(skippedBytes);
-            }
+            accounting.BeginAttempt(journalBytes);
 
             int threads = Math.Max(1, Math.Min(options.FileThreads, 64));
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read))
@@ -571,15 +677,11 @@ namespace FeverLauncherClient.Services
                                             writeLock,
                                             aesKey,
                                             file.CompressMethod,
+                                            options,
                                             linked.Token)
                                         .ConfigureAwait(false);
 
-                                    if (written > 0)
-                                    {
-                                        reporter.AddBytes(written);
-                                        fileProgress.Add(written);
-                                    }
-
+                                    accounting.AddWritten(written);
                                     store.MarkChunkCompleted(file.Name, chunkId);
                                 }
                                 finally
@@ -589,7 +691,17 @@ namespace FeverLauncherClient.Services
                             },
                             linked.Token));
                     }
+                }
+                catch
+                {
+                    linked.Cancel();
+                    throw;
+                }
 
+                try
+                {
+                    // Stopping a chunk cancels "linked", but the others have to
+                    // finish before the stream this block owns is disposed.
                     await Task.WhenAll(tasks).ConfigureAwait(false);
                 }
                 catch
@@ -602,15 +714,16 @@ namespace FeverLauncherClient.Services
             string finalMd5 = ComputeFileMd5(path, cancellationToken);
             if (!string.Equals(finalMd5, file.Md5, StringComparison.OrdinalIgnoreCase))
             {
-                store.RemoveFile(file.Name);
-                throw new GameDownloadException(
+                throw new FileContentMismatchException(
                     "最终文件 MD5 校验不匹配（" + file.Name + "）。");
             }
-
-            store.RemoveFile(file.Name);
-            return false;
         }
 
+        /// <summary>
+        /// Downloads one physical chunk. A transient failure (network, timeout,
+        /// HTTP 5xx/429) is retried in place with exponential backoff, so the
+        /// other chunks of the file keep running.
+        /// </summary>
         private async Task<long> DownloadChunkAsync(
             string chunkId,
             string url,
@@ -619,13 +732,17 @@ namespace FeverLauncherClient.Services
             object writeLock,
             string aesKey,
             int compressMethod,
+            DownloadOptions options,
             CancellationToken cancellationToken)
         {
-            for (int attempt = 0; ; attempt++)
+            int maxAttempts = Math.Max(1, options.RetryCount);
+
+            for (int attempt = 1; ; attempt++)
             {
                 try
                 {
-                    byte[] raw = await GetBytesAsync(url, cancellationToken).ConfigureAwait(false);
+                    byte[] raw = await GetBytesAsync(url, ChunkRequestTimeout, cancellationToken)
+                        .ConfigureAwait(false);
                     byte[] data = NeteasePayloadCodec.Decode(raw, aesKey, compressMethod);
 
                     long written = 0;
@@ -637,7 +754,10 @@ namespace FeverLauncherClient.Services
                             || block.Size <= 0
                             || block.ChunkOffset + block.Size > data.Length)
                         {
-                            throw new GameDownloadException("切片超出物理分块范围。");
+                            throw new GameDownloadException(
+                                "切片超出物理分块范围。",
+                                null,
+                                false);
                         }
 
                         var slice = new byte[block.Size];
@@ -666,14 +786,13 @@ namespace FeverLauncherClient.Services
                 }
                 catch (Exception ex)
                 {
-                    if (attempt >= MaxRetries - 1)
+                    if (!IsRetryable(ex) || attempt >= maxAttempts)
                     {
-                        throw new GameDownloadException(
-                            "分块 " + chunkId + " 重试 " + MaxRetries + " 次后仍然失败：" + ex.Message,
-                            ex);
+                        throw BuildTransferFailure("分块 " + chunkId, attempt, maxAttempts, ex);
                     }
 
-                    await Task.Delay(1000, cancellationToken).ConfigureAwait(false);
+                    await DelayAsync(options.GetRetryDelayMs(attempt), cancellationToken)
+                        .ConfigureAwait(false);
                 }
             }
         }
@@ -849,6 +968,8 @@ namespace FeverLauncherClient.Services
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                 + Path.DirectorySeparatorChar;
 
+            ApplyConnectionLimit(options);
+
             var reporter = new ProgressReporter(progress, package.TotalBytes, package.Files.Count);
             var result = new DownloadResult
             {
@@ -889,6 +1010,7 @@ namespace FeverLauncherClient.Services
                                         path,
                                         reporter,
                                         fileUpdate,
+                                        options,
                                         cancellationToken)
                                     .ConfigureAwait(false);
 
@@ -949,6 +1071,7 @@ namespace FeverLauncherClient.Services
             string path,
             ProgressReporter reporter,
             Action<DownloadFileUpdate> fileUpdate,
+            DownloadOptions options,
             CancellationToken cancellationToken)
         {
             // Already complete? Verify and skip.
@@ -961,7 +1084,60 @@ namespace FeverLauncherClient.Services
             }
 
             var fileProgress = new FileProgressReporter(file.Path, file.Size, fileUpdate);
+            var accounting = new FileByteAccounting(reporter, fileProgress);
             string partPath = path + ".part";
+            int maxAttempts = Math.Max(1, options.RetryCount);
+
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    await DownloadClassicAttemptAsync(
+                            file,
+                            path,
+                            partPath,
+                            accounting,
+                            cancellationToken)
+                        .ConfigureAwait(false);
+
+                    return false;
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    // A content mismatch is not worth repeating chunk by chunk,
+                    // but re-fetching the whole file may still succeed.
+                    bool canRetry = IsRetryable(ex) || ex is FileContentMismatchException;
+                    if (!canRetry || attempt >= maxAttempts)
+                    {
+                        throw BuildTransferFailure("文件 " + file.Path, attempt, maxAttempts, ex);
+                    }
+
+                    // A content mismatch deletes the .part file, so the bytes
+                    // counted for it have to be taken back before retrying.
+                    if (ex is FileContentMismatchException)
+                    {
+                        accounting.Reset();
+                    }
+
+                    NotifyClassicRetry(fileUpdate, file, attempt, maxAttempts);
+                    await DelayAsync(options.GetRetryDelayMs(attempt), cancellationToken)
+                        .ConfigureAwait(false);
+                }
+            }
+        }
+
+        /// <summary>One attempt of a direct-link file transfer (resumes from .part).</summary>
+        private async Task DownloadClassicAttemptAsync(
+            ClassicFile file,
+            string path,
+            string partPath,
+            FileByteAccounting accounting,
+            CancellationToken cancellationToken)
+        {
             long offset = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
             if (offset > file.Size)
             {
@@ -969,6 +1145,7 @@ namespace FeverLauncherClient.Services
                 offset = 0;
             }
 
+            using (await Throttle.AcquireAsync(cancellationToken).ConfigureAwait(false))
             using (var request = new HttpRequestMessage(HttpMethod.Get, file.Url))
             {
                 if (offset > 0)
@@ -982,20 +1159,17 @@ namespace FeverLauncherClient.Services
                 {
                     if (!response.IsSuccessStatusCode)
                     {
+                        int status = (int)response.StatusCode;
                         throw new GameDownloadException(
-                            "下载请求失败（HTTP " + (int)response.StatusCode + "）：" + file.Path);
+                            "下载请求失败（HTTP " + status + "）：" + file.Path,
+                            null,
+                            IsTransientStatus(status));
                     }
 
+                    // Resume only when the server actually honoured the range;
+                    // otherwise the file is rewritten from the first byte.
                     bool resume = offset > 0 && response.StatusCode == HttpStatusCode.PartialContent;
-                    if (!resume)
-                    {
-                        offset = 0;
-                    }
-                    else
-                    {
-                        reporter.AddSkippedBytes(offset);
-                        fileProgress.AddSkipped(offset);
-                    }
+                    accounting.BeginAttempt(resume ? offset : 0);
 
                     using (var stream = new FileStream(
                         partPath,
@@ -1016,8 +1190,7 @@ namespace FeverLauncherClient.Services
                                 .WriteAsync(buffer, 0, read, cancellationToken)
                                 .ConfigureAwait(false);
 
-                            reporter.AddBytes(read);
-                            fileProgress.Add(read);
+                            accounting.AddWritten(read);
                         }
                     }
                 }
@@ -1035,7 +1208,8 @@ namespace FeverLauncherClient.Services
                     // Ignore cleanup failures.
                 }
 
-                throw new GameDownloadException("文件 MD5 校验不匹配（" + file.Path + "）。");
+                throw new FileContentMismatchException(
+                    "文件 MD5 校验不匹配（" + file.Path + "）。");
             }
 
             if (File.Exists(path))
@@ -1044,7 +1218,29 @@ namespace FeverLauncherClient.Services
             }
 
             File.Move(partPath, path);
-            return false;
+        }
+
+        private static void NotifyClassicRetry(
+            Action<DownloadFileUpdate> fileUpdate,
+            ClassicFile file,
+            int attempt,
+            int maxAttempts)
+        {
+            if (fileUpdate == null)
+            {
+                return;
+            }
+
+            fileUpdate(new DownloadFileUpdate
+            {
+                Name = file.Path,
+                Size = file.Size,
+                DownloadedBytes = -1,
+                Status = "重试中",
+                RetryAttempt = attempt,
+                RetryAttempts = maxAttempts,
+                RetryText = "第 " + attempt + "/" + maxAttempts + " 次尝试"
+            });
         }
         // ----------------- Integrity check ----------------- //
 
@@ -1625,6 +1821,89 @@ namespace FeverLauncherClient.Services
                 });
             }
         }
+        /// <summary>
+        /// Keeps the overall and per-file progress correct when a file is
+        /// retried. Chunks that landed in an earlier attempt are already in the
+        /// resume journal and were already counted, so only the difference
+        /// between "bytes now on disk" and "bytes already reported" is added.
+        /// </summary>
+        private sealed class FileByteAccounting
+        {
+            private readonly ProgressReporter _overall;
+            private readonly FileProgressReporter _file;
+            private readonly object _gate = new object();
+
+            private long _journalBytes;
+            private long _written;
+            private long _reported;
+
+            public FileByteAccounting(ProgressReporter overall, FileProgressReporter file)
+            {
+                _overall = overall;
+                _file = file;
+            }
+
+            /// <summary>Starts a new attempt: <paramref name="journalBytes"/> are already on disk.</summary>
+            public void BeginAttempt(long journalBytes)
+            {
+                lock (_gate)
+                {
+                    _journalBytes = Math.Max(0, journalBytes);
+                    _written = 0;
+                    ReportLocked(_journalBytes);
+                }
+            }
+
+            public void AddWritten(long bytes)
+            {
+                if (bytes <= 0)
+                {
+                    return;
+                }
+
+                lock (_gate)
+                {
+                    _written += bytes;
+                    ReportLocked(_journalBytes + _written);
+                }
+            }
+
+            /// <summary>
+            /// The file has to be downloaded again from scratch (MD5 mismatch):
+            /// undo the bytes counted for it so the totals stay honest.
+            /// </summary>
+            public void Reset()
+            {
+                lock (_gate)
+                {
+                    long reported = _reported;
+                    _journalBytes = 0;
+                    _written = 0;
+                    _reported = 0;
+
+                    if (reported > 0)
+                    {
+                        _overall.AddBytes(-reported);
+                        _file.Add(-reported);
+                    }
+                }
+            }
+
+            /// <summary>Pushes the delta between what is on disk and what was reported.</summary>
+            private void ReportLocked(long onDiskBytes)
+            {
+                long delta = onDiskBytes - _reported;
+                if (delta == 0)
+                {
+                    return;
+                }
+
+                _reported = onDiskBytes;
+                _overall.AddBytes(delta);
+                _file.Add(delta);
+            }
+        }
+
         /// <summary>Throttled per-file progress, so the file list can show percentages.</summary>
         private sealed class FileProgressReporter
         {
@@ -1650,12 +1929,25 @@ namespace FeverLauncherClient.Services
 
             public void Add(long bytes)
             {
-                if (bytes <= 0)
+                if (bytes == 0)
                 {
                     return;
                 }
 
-                Interlocked.Add(ref _bytes, bytes);
+                long total = Interlocked.Add(ref _bytes, bytes);
+                if (total < 0)
+                {
+                    Interlocked.Exchange(ref _bytes, 0);
+                    total = 0;
+                }
+
+                if (bytes < 0)
+                {
+                    // A restart must be visible at once, not after the throttle.
+                    Report(true);
+                    return;
+                }
+
                 Report(false);
             }
 
@@ -1723,28 +2015,349 @@ namespace FeverLauncherClient.Services
 
         private static async Task<byte[]> GetBytesAsync(string url, CancellationToken cancellationToken)
         {
-            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            return await GetBytesAsync(url, TimeSpan.FromSeconds(25), cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Fetches one URL while respecting the shared connection limit. HTTP
+        /// failures are tagged as transient or permanent so the retry loops
+        /// only repeat requests that can actually succeed on a second try.
+        /// </summary>
+        private static async Task<byte[]> GetBytesAsync(
+            string url,
+            TimeSpan timeout,
+            CancellationToken cancellationToken)
+        {
+            using (await Throttle.AcquireAsync(cancellationToken).ConfigureAwait(false))
             {
-                timeout.CancelAfter(TimeSpan.FromSeconds(25));
-
-                try
+                using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
                 {
-                    using (var response = await Client
-                        .GetAsync(url, HttpCompletionOption.ResponseContentRead, timeout.Token)
-                        .ConfigureAwait(false))
-                    {
-                        if (!response.IsSuccessStatusCode)
-                        {
-                            throw new GameDownloadException(
-                                "下载请求失败（HTTP " + (int)response.StatusCode + "）：" + url);
-                        }
+                    deadline.CancelAfter(timeout);
 
-                        return await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                    try
+                    {
+                        using (var response = await Client
+                            .GetAsync(url, HttpCompletionOption.ResponseContentRead, deadline.Token)
+                            .ConfigureAwait(false))
+                        {
+                            if (!response.IsSuccessStatusCode)
+                            {
+                                int status = (int)response.StatusCode;
+                                throw new GameDownloadException(
+                                    "下载请求失败（HTTP " + status + "）：" + url,
+                                    null,
+                                    IsTransientStatus(status));
+                            }
+
+                            return await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                        }
+                    }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        throw new GameDownloadException("下载请求超时：" + url);
                     }
                 }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            }
+        }
+
+        /// <summary>
+        /// Server errors, rate limiting and request timeouts may succeed on a
+        /// retry; other client errors (404, 403, ...) will not.
+        /// </summary>
+        private static bool IsTransientStatus(int status)
+        {
+            return status >= 500
+                   || status == 408
+                   || status == 425
+                   || status == 429;
+        }
+
+        /// <summary>Applies the connection cap configured for this download run.</summary>
+        private static void ApplyConnectionLimit(DownloadOptions options)
+        {
+            if (options != null)
+            {
+                Throttle.Limit = options.MaxConnections;
+            }
+        }
+
+        /// <summary>
+        /// Small side requests (index, manifest, config) are usually cheap and
+        /// idempotent, so they get their own short retry chain.
+        /// </summary>
+        private static async Task<byte[]> GetBytesAsyncWithRetry(
+            string url,
+            DownloadOptions options,
+            CancellationToken cancellationToken)
+        {
+            int maxAttempts = Math.Max(1, options.RetryCount);
+
+            for (int attempt = 1; ; attempt++)
+            {
+                try
                 {
-                    throw new GameDownloadException("下载请求超时：" + url);
+                    return await GetBytesAsync(url, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    if (!IsRetryable(ex) || attempt >= maxAttempts)
+                    {
+                        throw BuildTransferFailure("请求 " + url, attempt, maxAttempts, ex);
+                    }
+
+                    await DelayAsync(options.GetRetryDelayMs(attempt), cancellationToken)
+                        .ConfigureAwait(false);
+                }
+            }
+        }
+
+        /// <summary>True when repeating the same request can still succeed.</summary>
+        private static bool IsRetryable(Exception exception)
+        {
+            if (exception == null)
+            {
+                return false;
+            }
+
+            var download = exception as GameDownloadException;
+            if (download != null)
+            {
+                return download.IsTransient;
+            }
+
+            // Anything not classified explicitly (socket errors, DNS hiccups,
+            // IO failures) is worth another try.
+            return !(exception is ObjectDisposedException);
+        }
+
+        private static GameDownloadException BuildTransferFailure(
+            string subject,
+            int attempts,
+            int maxAttempts,
+            Exception inner)
+        {
+            string reason = inner == null ? string.Empty : inner.Message;
+            string scope = attempts <= 1
+                ? subject + " 下载失败：" + reason
+                : subject + " 重试 " + attempts + "/" + maxAttempts + " 次后仍然失败：" + reason;
+
+            return new GameDownloadException(scope, inner, false);
+        }
+
+        /// <summary>Tells the download center that a file is about to be retried.</summary>
+        private static void NotifyRetry(
+            Action<DownloadFileUpdate> fileUpdate,
+            ManifestFile file,
+            int attempt,
+            int maxAttempts)
+        {
+            if (fileUpdate == null)
+            {
+                return;
+            }
+
+            fileUpdate(new DownloadFileUpdate
+            {
+                Name = file.Name,
+                Size = file.StageSize,
+                DownloadedBytes = -1,
+                Status = "重试中",
+                RetryAttempt = attempt,
+                RetryAttempts = maxAttempts,
+                RetryText = "第 " + attempt + "/" + maxAttempts + " 次尝试"
+            });
+        }
+
+        private static Task DelayAsync(int milliseconds, CancellationToken cancellationToken)
+        {
+            return milliseconds <= 0
+                ? Task.FromResult(true)
+                : Task.Delay(milliseconds, cancellationToken);
+        }
+
+        /// <summary>
+        /// Limits how many HTTP requests may run at once. The limit can change
+        /// at runtime (the settings page exposes it), so waiters are rechecked
+        /// rather than parked on a fixed-size semaphore.
+        /// </summary>
+        private sealed class ConnectionThrottle
+        {
+            private readonly object _gate = new object();
+            private readonly LinkedList<Waiter> _waiters = new LinkedList<Waiter>();
+
+            private int _limit = SettingsStore.DefaultMaxConnections;
+            private int _inFlight;
+
+            public int Limit
+            {
+                get
+                {
+                    lock (_gate)
+                    {
+                        return _limit;
+                    }
+                }
+
+                set
+                {
+                    lock (_gate)
+                    {
+                        _limit = Math.Max(1, Math.Min(64, value));
+                        GrantWaitersLocked();
+                    }
+                }
+            }
+
+            public async Task<IDisposable> AcquireAsync(CancellationToken cancellationToken)
+            {
+                while (true)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    var waiter = new Waiter();
+                    CancellationTokenRegistration registration = default(CancellationTokenRegistration);
+
+                    lock (_gate)
+                    {
+                        if (_inFlight < _limit)
+                        {
+                            _inFlight++;
+                            return new Lease(this);
+                        }
+
+                        _waiters.AddLast(waiter);
+                    }
+
+                    try
+                    {
+                        registration = cancellationToken.Register(state => Cancel(state), waiter);
+                        await waiter.Task.ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        registration.Dispose();
+                    }
+
+                    // The slot was handed over and the token fired in the same
+                    // instant; whichever touched the waiter first owns it.
+                    lock (_gate)
+                    {
+                        if (!waiter.Cancelled)
+                        {
+                            waiter.Consumed = true;
+                            return new Lease(this);
+                        }
+                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+            }
+
+            private void Cancel(object state)
+            {
+                var waiter = (Waiter)state;
+                lock (_gate)
+                {
+                    if (waiter.Cancelled || waiter.Consumed)
+                    {
+                        // Consumed: the caller owns the slot and releases it.
+                        // Cancelled: handled already.
+                        return;
+                    }
+
+                    waiter.Cancelled = true;
+
+                    // Still queued: dropping it from the queue is enough.
+                    if (_waiters.Remove(waiter))
+                    {
+                        waiter.Complete(false);
+                        return;
+                    }
+
+                    // Granted but not picked up yet: give the slot back.
+                    if (_inFlight > 0)
+                    {
+                        _inFlight--;
+                    }
+
+                    waiter.Complete(false);
+                    GrantWaitersLocked();
+                }
+            }
+
+            private void Release()
+            {
+                lock (_gate)
+                {
+                    if (_inFlight > 0)
+                    {
+                        _inFlight--;
+                    }
+
+                    GrantWaitersLocked();
+                }
+            }
+
+            private void GrantWaitersLocked()
+            {
+                while (_waiters.First != null && _inFlight < _limit)
+                {
+                    Waiter waiter = _waiters.First.Value;
+                    _waiters.RemoveFirst();
+                    _inFlight++;
+                    waiter.Complete(true);
+                }
+            }
+
+            private sealed class Waiter
+            {
+                private readonly TaskCompletionSource<bool> _source =
+                    new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+                /// <summary>Set when the slot has been handed back or given away.</summary>
+                public bool Cancelled { get; set; }
+
+                /// <summary>Set once the caller has taken ownership of the slot.</summary>
+                public bool Consumed { get; set; }
+
+                public Task Task
+                {
+                    get { return _source.Task; }
+                }
+
+                public void Complete(bool granted)
+                {
+                    if (granted)
+                    {
+                        _source.TrySetResult(true);
+                    }
+                    else
+                    {
+                        _source.TrySetCanceled();
+                    }
+                }
+            }
+
+            private sealed class Lease : IDisposable
+            {
+                private ConnectionThrottle _owner;
+
+                public Lease(ConnectionThrottle owner)
+                {
+                    _owner = owner;
+                }
+
+                public void Dispose()
+                {
+                    ConnectionThrottle owner = Interlocked.Exchange(ref _owner, null);
+                    if (owner != null)
+                    {
+                        owner.Release();
+                    }
                 }
             }
         }
@@ -1974,12 +2587,19 @@ namespace FeverLauncherClient.Services
 
             public void AddBytes(long bytes)
             {
-                if (bytes <= 0)
+                if (bytes == 0)
                 {
                     return;
                 }
 
-                Interlocked.Add(ref _downloadedBytes, bytes);
+                // Negative deltas only come from a file being restarted after an
+                // MD5 mismatch; they keep the overall counter honest.
+                long total = Interlocked.Add(ref _downloadedBytes, bytes);
+                if (total < 0)
+                {
+                    Interlocked.Exchange(ref _downloadedBytes, 0);
+                }
+
                 MaybeReport();
             }
 

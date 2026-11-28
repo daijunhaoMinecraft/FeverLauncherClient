@@ -33,6 +33,7 @@
         <DefineConstants>TRACE</DefineConstants>
         <ErrorReport>prompt</ErrorReport>
         <WarningLevel>4</WarningLevel>
+        <Prefer32bit>true</Prefer32bit>
     </PropertyGroup>
     <ItemGroup>
         <Reference Include="iNKORE.UI.WPF, Version=1.2.8.0, Culture=neutral, PublicKeyToken=cd19e634b9706635, processorArchitecture=MSIL">
@@ -174,6 +175,7 @@
         <Compile Include="Common\Converters\EnumToBooleanConverter.cs"/>
         <Compile Include="Common\Converters\EnumToVisibilityConverter.cs"/>
         <Compile Include="Common\Converters\InverseBooleanToVisibilityConverter.cs"/>
+        <Compile Include="Common\Converters\RetryDelayConverter.cs"/>
         <Compile Include="Common\Interop\DwmApi.cs"/>
         <Compile Include="Common\ObservableObject.cs"/>
         <Compile Include="Common\RelayCommand.cs"/>

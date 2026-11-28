@@ -594,7 +594,7 @@ namespace FeverLauncherClient.Services
                                     + (string.IsNullOrEmpty(result.LastError)
                                         ? "。"
                                         : "：" + result.LastError);
-                    job.Status = "下载未完成，可点击继续（断点续传）。";
+                    job.Status = "下载未完成，可点击重试（已完成的区块会跳过）。";
                     job.DetailText = "成功 " + result.CompletedFiles + " 个，跳过 "
                                      + result.SkippedFiles + " 个，失败 " + result.FailedFiles + " 个。";
                 }
@@ -628,7 +628,7 @@ namespace FeverLauncherClient.Services
                 job.HasError = true;
                 job.ErrorText = ex.Message;
                 job.Status = "下载失败。";
-                job.DetailText = "请检查网络后重试，已完成的区块会被跳过。";
+                job.DetailText = "请检查网络后点击重试，已完成的区块会被跳过。";
             }
             finally
             {
@@ -665,7 +665,10 @@ namespace FeverLauncherClient.Services
             return new DownloadOptions
             {
                 MaxParallelFiles = SettingsStore.Instance.MaxParallelFiles,
-                FileThreads = SettingsStore.Instance.FileThreads
+                FileThreads = SettingsStore.Instance.FileThreads,
+                RetryCount = SettingsStore.Instance.DownloadRetryCount,
+                RetryBackoffMs = SettingsStore.Instance.DownloadRetryBackoffMs,
+                MaxConnections = SettingsStore.Instance.MaxConnections
             };
         }
 

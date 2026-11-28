@@ -32,6 +32,18 @@ namespace FeverLauncherClient.ViewModels
 
             ParallelFileOptions = new List<int> { 1, 2, 3, 4, 5, 6, 8, 10, 12, 16 };
             FileThreadOptions = new List<int> { 4, 8, 12, 16, 24, 32, 48, 64 };
+            RetryCountOptions = new List<int>
+            {
+                SettingsStore.MinDownloadRetryCount,
+                2,
+                3,
+                4,
+                5,
+                8,
+                SettingsStore.MaxDownloadRetryCount
+            };
+            RetryBackoffOptions = new List<int> { 0, 500, 1000, 2000, 3000, 5000, 10000 };
+            MaxConnectionOptions = new List<int> { 4, 8, 12, 16, 24, 32, 48, 64 };
 
             BrowseDownloadDirectoryCommand = new RelayCommand(BrowseDownloadDirectory);
             OpenDownloadDirectoryCommand = new RelayCommand(OpenDownloadDirectory);
@@ -87,6 +99,12 @@ namespace FeverLauncherClient.ViewModels
 
         public IReadOnlyList<int> FileThreadOptions { get; private set; }
 
+        public IReadOnlyList<int> RetryCountOptions { get; private set; }
+
+        public IReadOnlyList<int> RetryBackoffOptions { get; private set; }
+
+        public IReadOnlyList<int> MaxConnectionOptions { get; private set; }
+
         /// <summary>How many files are downloaded at the same time.</summary>
         public int ParallelFiles
         {
@@ -117,6 +135,89 @@ namespace FeverLauncherClient.ViewModels
                 _settings.FileThreads = value;
                 OnPropertyChanged(nameof(FileThreads));
             }
+        }
+
+        /// <summary>Attempts made when downloading a chunk.</summary>
+        public int DownloadRetryCount
+        {
+            get { return _settings.DownloadRetryCount; }
+            set
+            {
+                if (_settings.DownloadRetryCount == value)
+                {
+                    return;
+                }
+
+                _settings.DownloadRetryCount = value;
+                OnPropertyChanged(nameof(DownloadRetryCount));
+                OnPropertyChanged(nameof(RetrySummaryText));
+            }
+        }
+
+        /// <summary>Base backoff delay in milliseconds between chunk retries.</summary>
+        public int DownloadRetryBackoffMs
+        {
+            get { return _settings.DownloadRetryBackoffMs; }
+            set
+            {
+                if (_settings.DownloadRetryBackoffMs == value)
+                {
+                    return;
+                }
+
+                _settings.DownloadRetryBackoffMs = value;
+                OnPropertyChanged(nameof(DownloadRetryBackoffMs));
+                OnPropertyChanged(nameof(RetrySummaryText));
+            }
+        }
+
+        /// <summary>Upper bound of concurrent HTTP requests across all downloads.</summary>
+        public int MaxConnections
+        {
+            get { return _settings.MaxConnections; }
+            set
+            {
+                if (_settings.MaxConnections == value)
+                {
+                    return;
+                }
+
+                _settings.MaxConnections = value;
+                OnPropertyChanged(nameof(MaxConnections));
+            }
+        }
+
+        /// <summary>Plain-language summary of the current retry behaviour.</summary>
+        public string RetrySummaryText
+        {
+            get
+            {
+                int attempts = _settings.DownloadRetryCount;
+                int retries = Math.Max(0, attempts - 1);
+
+                if (retries == 0)
+                {
+                    return "下载失败时不重试。";
+                }
+
+                int backoff = _settings.DownloadRetryBackoffMs;
+                string delay = backoff <= 0
+                    ? "重试之间不等待"
+                    : "首次等待约 " + FormatDelay(backoff) + "，之后逐次翻倍";
+
+                return "失败后最多重试 " + retries + " 次，" + delay + "。";
+            }
+        }
+
+        private static string FormatDelay(int milliseconds)
+        {
+            if (milliseconds < 1000)
+            {
+                return milliseconds + " 毫秒";
+            }
+
+            double seconds = milliseconds / 1000.0;
+            return seconds.ToString(seconds % 1 == 0 ? "0" : "0.#") + " 秒";
         }
 
         /// <summary>Skip the integrity check the launcher runs before starting a game.</summary>
@@ -193,6 +294,10 @@ namespace FeverLauncherClient.ViewModels
             OnPropertyChanged(nameof(DownloadDirectory));
             OnPropertyChanged(nameof(ParallelFiles));
             OnPropertyChanged(nameof(FileThreads));
+            OnPropertyChanged(nameof(DownloadRetryCount));
+            OnPropertyChanged(nameof(DownloadRetryBackoffMs));
+            OnPropertyChanged(nameof(MaxConnections));
+            OnPropertyChanged(nameof(RetrySummaryText));
         }
     }
 }
