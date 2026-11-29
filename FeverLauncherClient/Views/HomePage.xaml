@@ -89,7 +89,7 @@
 
                 <ikw:SimpleStackPanel Spacing="4" VerticalAlignment="Center">
                     <TextBlock Text="主页" Style="{StaticResource TitleTextBlockStyle}"/>
-                    <TextBlock Text="启动你已拥有的游戏"
+                    <TextBlock Text="下载和启动游戏"
                                Style="{StaticResource BodyTextBlockStyle}"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </ikw:SimpleStackPanel>

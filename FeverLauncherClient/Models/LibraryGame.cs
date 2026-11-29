@@ -2,10 +2,12 @@ using FeverLauncherClient.Common;
 
 namespace FeverLauncherClient.Models
 {
-    /// <summary>One game of the account library
-    /// (/app/v1/game_library/app/brief_list).</summary>
+    /// <summary>A game shown in the home page library.</summary>
     public sealed class LibraryGame : ObservableObject
     {
+        public const int MinecraftBedrockAppId = 81;
+        public const int MinecraftJavaAppId = 1;
+
         private bool _isSelected;
 
         public int AppId { get; set; }
@@ -25,6 +27,8 @@ namespace FeverLauncherClient.Models
         public bool IsHidden { get; set; }
 
         public bool Shutdown { get; set; }
+
+        public bool IsOwned { get; set; } = true;
 
         public bool IsSelected
         {
@@ -58,10 +62,32 @@ namespace FeverLauncherClient.Models
             }
         }
 
+        public string EditionName
+        {
+            get
+            {
+                switch (AppId)
+                {
+                    case MinecraftBedrockAppId:
+                        return "基岩互通版";
+                    case MinecraftJavaAppId:
+                        return "Java 经典版";
+                    default:
+                        return string.Empty;
+                }
+            }
+        }
+
         public string SubtitleText
         {
             get
             {
+                string edition = EditionName;
+                if (!string.IsNullOrEmpty(edition))
+                {
+                    return edition;
+                }
+
                 if (!string.IsNullOrWhiteSpace(GameId))
                 {
                     return GameId.Trim();
@@ -80,7 +106,7 @@ namespace FeverLauncherClient.Models
                     return "已停止运营";
                 }
 
-                return "已拥有";
+                return IsOwned ? "已拥有" : string.Empty;
             }
         }
     }

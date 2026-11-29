@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -13,9 +14,8 @@ using FeverLauncherClient.Services;
 namespace FeverLauncherClient.ViewModels
 {
     /// <summary>
-    /// Landing page: lists the games owned by the signed-in account and launches
-    /// the selected one. The library is read through the launcher web gateway, so
-    /// the account is signed in again whenever the page needs fresh data.
+    /// Lists the Minecraft editions and the signed-in account's games, and
+    /// provides download and launch actions for the selected game.
     /// </summary>
     public sealed class HomeViewModel : ObservableObject
     {
@@ -173,12 +173,20 @@ namespace FeverLauncherClient.ViewModels
 
                 if (!SelectedGameInstalled)
                 {
-                    return "尚未下载 · 点击右侧按钮下载游戏";
+                    string edition = _selectedGame.EditionName;
+                    return string.IsNullOrEmpty(edition)
+                        ? "尚未下载 · 点击右侧按钮下载游戏"
+                        : "尚未下载 · " + edition;
                 }
 
-                return _selectedGame.StatusText + (string.IsNullOrEmpty(_selectedGame.SubtitleText)
-                        ? string.Empty
-                        : " · " + _selectedGame.SubtitleText);
+                string status = _selectedGame.StatusText;
+                if (string.IsNullOrEmpty(status))
+                {
+                    status = "已安装";
+                }
+
+                string subtitle = _selectedGame.SubtitleText;
+                return string.IsNullOrEmpty(subtitle) ? status : status + " · " + subtitle;
             }
         }
 
@@ -327,8 +335,7 @@ namespace FeverLauncherClient.ViewModels
                 LauncherAccount account = _accountStore.CurrentAccount;
                 if (account == null)
                 {
-                    Library.Clear();
-                    SelectedGame = null;
+                    SetLibrary(Array.Empty<LibraryGame>());
                     StatusText = "请先登录账号后再启动游戏。";
                     _isDirty = false;
                     return;
@@ -340,31 +347,17 @@ namespace FeverLauncherClient.ViewModels
                     .LoginAsync(account.SauthJson, CancellationToken.None)
                     .ConfigureAwait(true);
 
-                System.Collections.Generic.IReadOnlyList<LibraryGame> games = await _gameStore
+                IReadOnlyList<LibraryGame> games = await _gameStore
                     .GetLibraryAsync(session, CancellationToken.None)
                     .ConfigureAwait(true);
 
-                LibraryGame keep = SelectedGame;
-                Library.Clear();
-                foreach (LibraryGame game in games)
-                {
-                    Library.Add(game);
-                }
-
-                LibraryGame selected = keep;
-                if (selected == null || !Library.Contains(selected))
-                {
-                    selected = Library.Count > 0 ? Library[0] : null;
-                }
-
-                SelectGame(selected);
+                SetLibrary(games);
                 _isDirty = false;
                 StatusText = "已登录 " + account.DisplayName + " · 游戏库共 " + Library.Count + " 款游戏";
             }
             catch (GameStoreAuthException ex)
             {
-                Library.Clear();
-                SelectedGame = null;
+                SetLibrary(Array.Empty<LibraryGame>());
                 HasError = true;
                 ErrorText = "账号登录凭据已失效，请重新登录。";
                 StatusText = "账号登录凭据已失效，请重新登录。";
@@ -373,6 +366,11 @@ namespace FeverLauncherClient.ViewModels
             }
             catch (Exception ex)
             {
+                if (!HasLibrary)
+                {
+                    SetLibrary(Array.Empty<LibraryGame>());
+                }
+
                 HasError = true;
                 ErrorText = ex.Message;
                 StatusText = "读取游戏库失败。";
@@ -382,6 +380,50 @@ namespace FeverLauncherClient.ViewModels
                 IsLoading = false;
                 RaiseStateProperties();
             }
+        }
+
+        private void SetLibrary(IEnumerable<LibraryGame> games)
+        {
+            int? selectedAppId = SelectedGame?.AppId;
+            Library.Clear();
+            foreach (LibraryGame game in games)
+            {
+                Library.Add(game);
+            }
+
+            AddMinecraftEdition(
+                LibraryGame.MinecraftBedrockAppId,
+                "MCBedrock",
+                "https://loadingbaycn.fp.ps.netease.com/file/689d98fbe8030a97d749c33aX0SE3Im006",
+                "https://loadingbaycn.fp.ps.netease.com/file/68d257a2de358d96f8a247a057PFCpk806");
+            AddMinecraftEdition(
+                LibraryGame.MinecraftJavaAppId,
+                "MC",
+                "https://loadingbaycn.fp.ps.netease.com/file/65af8fa4ce7ec33a41021ccdViCyU00c05",
+                "https://loadingbaycn.fp.ps.netease.com/file/6ae4011da72c7f723137d84cbuOMUHD507");
+
+            LibraryGame selected = Library.FirstOrDefault(game => game.AppId == selectedAppId);
+            SelectGame(selected ?? Library[0]);
+        }
+
+        private void AddMinecraftEdition(int appId, string appName, string icon, string mainImage)
+        {
+            if (Library.Any(game => game.AppId == appId))
+            {
+                return;
+            }
+
+            Library.Add(new LibraryGame
+            {
+                AppId = appId,
+                AppName = appName,
+                AppType = 1,
+                DisplayName = "我的世界",
+                GameId = "x19",
+                Icon = icon,
+                MainImage = mainImage,
+                IsOwned = false
+            });
         }
 
         // ----------------- Commands ----------------- //
@@ -443,7 +485,7 @@ namespace FeverLauncherClient.ViewModels
             {
                 StatusText = IsSelectedGameVerifying
                     ? "正在校验 " + game.Title + " 的文件... " + _verifyPercent + "%"
-                    : "已选择 " + game.Title + "，点击下方按钮启动。";
+                    : "已选择 " + game.Title + "。";
             }
         }
 
@@ -467,6 +509,12 @@ namespace FeverLauncherClient.ViewModels
             LibraryGame game = SelectedGame;
             if (game == null || IsLaunching)
             {
+                return;
+            }
+
+            if (!HasAccount)
+            {
+                StatusText = "请先登录账号后再启动游戏。";
                 return;
             }
 
