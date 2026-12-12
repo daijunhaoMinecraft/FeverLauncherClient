@@ -9,6 +9,7 @@ namespace FeverLauncherClient.Services
         public const string Accounts = "Accounts";
         public const string Games = "Games";
         public const string Downloads = "Downloads";
+        public const string Logs = "Logs";
         public const string Settings = "Settings";
     }
 }

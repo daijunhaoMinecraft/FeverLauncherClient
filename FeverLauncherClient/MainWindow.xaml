@@ -48,6 +48,11 @@
             </ui:NavigationViewItem>
         </ui:NavigationView.MenuItems>
         <ui:NavigationView.FooterMenuItems>
+            <ui:NavigationViewItem Content="日志" Tag="Logs">
+                <ui:NavigationViewItem.Icon>
+                    <ui:FontIcon Glyph="&#xE9D9;"/>
+                </ui:NavigationViewItem.Icon>
+            </ui:NavigationViewItem>
             <ui:NavigationViewItem Content="设置" Tag="Settings">
                 <ui:NavigationViewItem.Icon>
                     <ui:FontIcon Glyph="&#xE713;"/>

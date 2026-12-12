@@ -55,8 +55,9 @@ namespace FeverLauncherClient.Services
             {
                 sauth = JObject.Parse(account.SauthJson ?? string.Empty);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                Log.Warn("Ticket", "账号登录凭据无法解析", ex);
                 throw new GameLaunchException("账号登录凭据无法解析，请重新登录该账号。");
             }
 
@@ -66,12 +67,14 @@ namespace FeverLauncherClient.Services
 
             if (string.IsNullOrEmpty(token) || string.IsNullOrEmpty(userId))
             {
+                Log.Warn("Ticket", "账号缺少 mpay 登录凭据（sessionid 或 sdkuid 为空）");
                 throw new GameLaunchException("账号缺少 mpay 登录凭据，请重新登录该账号。");
             }
 
             if (string.IsNullOrEmpty(deviceId))
             {
                 // Older stored accounts do not have the mpay device id yet.
+                Log.Debug("Ticket", "账号没有 mpay 设备 ID，使用空值");
                 deviceId = string.Empty;
             }
 
@@ -110,6 +113,7 @@ namespace FeverLauncherClient.Services
                 Host + "/mpay/api/users/create_ticket"))
             {
                 request.Content = content;
+                Log.Debug("Ticket", "请求创建登录票据，bill_pid=" + (billPid ?? "x19"));
 
                 using (HttpResponseMessage response = await Client
                     .SendAsync(request, cancellationToken)
@@ -132,11 +136,15 @@ namespace FeverLauncherClient.Services
                     string ticket = json?["ticket"]?.ToString();
                     if (string.IsNullOrEmpty(ticket))
                     {
+                        // The body is not logged: it may echo credentials.
+                        Log.Error("Ticket", "创建登录票据失败，HTTP " + (int)response.StatusCode
+                            + (json == null ? "，响应不是有效 JSON" : string.Empty));
                         throw new GameLaunchException(
                             "创建登录票据失败（HTTP " + (int)response.StatusCode + "）。"
                             + (string.IsNullOrEmpty(body) ? string.Empty : " " + Trim(body)));
                     }
 
+                    Log.Info("Ticket", "已创建登录票据（长度 " + ticket.Length + "）");
                     return ticket;
                 }
             }

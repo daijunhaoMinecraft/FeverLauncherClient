@@ -45,6 +45,7 @@ namespace FeverLauncherClient.Services
 
             ThemeManager.Current.ApplicationTheme = theme;
             IsDarkTheme = theme == ApplicationTheme.Dark;
+            Log.Info("Theme", "应用主题: " + mode + " -> " + theme);
 
             ThemeApplied?.Invoke(null, EventArgs.Empty);
         }

@@ -172,7 +172,7 @@ namespace FeverLauncherClient.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine("[AccountStore] 加载账号失败: " + ex.Message);
+                Log.Error("AccountStore", "加载账号失败", ex);
             }
         }
 
@@ -190,7 +190,7 @@ namespace FeverLauncherClient.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine("[AccountStore] 保存账号失败: " + ex.Message);
+                Log.Error("AccountStore", "保存账号失败", ex);
             }
         }
 

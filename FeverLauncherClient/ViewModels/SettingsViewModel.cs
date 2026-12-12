@@ -285,7 +285,7 @@ namespace FeverLauncherClient.ViewModels
             }
             catch (Exception ex)
             {
-                Debug.WriteLine("[Settings] 打开下载目录失败: " + ex.Message);
+                Log.Warn("Settings", "打开下载目录失败", ex);
             }
         }
 

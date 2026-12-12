@@ -61,6 +61,8 @@ namespace FeverLauncherClient
 
         private void OnNavigated(object sender, NavigatedEventArgs e)
         {
+            Log.Debug("Navigation", "切换页面: " + e.Key);
+
             NavigationViewItem item = FindNavigationItem(e.Key);
             if (item == null || ReferenceEquals(ShellNavigation.SelectedItem, item))
             {

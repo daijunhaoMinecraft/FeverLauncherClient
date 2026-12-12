@@ -9,7 +9,8 @@ namespace FeverLauncherClient.Services
 {
     /// <summary>
     /// Runs one shortcut launch without any launcher window: version check,
-    /// integrity check (unless the setting skips it), startup, login ticket.
+    /// integrity check (unless the setting skips it) and startup. The login
+    /// ticket is served by <see cref="TicketBroker"/> while the process runs.
     /// Progress and failures are written to
     /// %LOCALAPPDATA%\FeverLauncher\logs\headless-&lt;app id&gt;.log.
     /// </summary>
@@ -17,12 +18,11 @@ namespace FeverLauncherClient.Services
     {
         /// <summary>
         /// How long the hidden process keeps serving login ticket requests after
-        /// the game started. The game gets its ticket at launch; the grace window
-        /// only covers requests it sends while starting up (the reference ticket
-        /// bridge uses the same five minute default). The process exits earlier
-        /// when the game closes.
+        /// the game started. The game asks for its ticket whenever it reaches a
+        /// login screen (including a re-login later on), so the process stays
+        /// alive while the game runs, up to this upper bound.
         /// </summary>
-        private static readonly TimeSpan TicketGrace = TimeSpan.FromMinutes(5);
+        private static readonly TimeSpan TicketGrace = TimeSpan.FromMinutes(30);
 
         public static async Task RunAsync(LaunchArguments arguments)
         {
@@ -55,8 +55,7 @@ namespace FeverLauncherClient.Services
                         ? string.Empty
                         : "（PID " + result.ProcessId + "）"));
 
-                // Keep serving ticket requests for a short while so the game can
-                // ask again while it starts up, then exit.
+                // Keep serving ticket requests while the game runs, then exit.
                 if (result != null && result.Session != null)
                 {
                     await Task.WhenAny(result.Session, Task.Delay(TicketGrace)).ConfigureAwait(true);

@@ -55,7 +55,7 @@ namespace FeverLauncherClient.Services
                 }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine("[InstallStateRepair] app " + game.AppId + ": " + ex.Message);
+                    Log.Error("InstallStateRepair", "app " + game.AppId + " 修复安装状态失败", ex);
                 }
             }
         }

@@ -20,7 +20,7 @@
             <TextBlock Text="{Binding Title}"
                        Style="{StaticResource BodyStrongTextBlockStyle}"
                        TextTrimming="CharacterEllipsis"/>
-            <TextBlock Text="启动前会依次完成版本检查、文件校验、登录票据传递。"
+            <TextBlock Text="启动前会依次完成版本检查、文件校验和启动游戏，登录票据会在游戏请求时自动传递。"
                        Style="{StaticResource CaptionTextBlockStyle}"
                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
         </ikw:SimpleStackPanel>

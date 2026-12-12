@@ -423,7 +423,7 @@ namespace FeverLauncherClient.ViewModels
                 HasError = true;
                 ErrorText = "账号登录凭据已失效，请重新登录。";
                 StatusText = "账号登录凭据已失效，请重新登录。";
-                Debug.WriteLine("[Games] 登录失效: " + ex.Message);
+                Log.Warn("Games", "登录失效", ex);
                 await PromptReloginAsync();
             }
             catch (Exception ex)

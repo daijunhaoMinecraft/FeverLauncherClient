@@ -50,6 +50,7 @@ namespace FeverLauncherClient.ViewModels
             _maintenance = GameMaintenanceService.Instance;
 
             Library = new ObservableCollection<LibraryGame>();
+            Groups = new ObservableCollection<GameGroup>();
 
             SelectGameCommand = new RelayCommand(SelectGame);
             LaunchCommand = new RelayCommand(Launch, () => !IsLaunching && !IsLibraryEmpty);
@@ -59,6 +60,7 @@ namespace FeverLauncherClient.ViewModels
             GoAccountsCommand = new RelayCommand(() => _navigation.Navigate(Routes.Accounts));
             OpenGamesCommand = new RelayCommand(() => _navigation.Navigate(Routes.Games));
             RetryCommand = new AsyncRelayCommand(() => ReloadAsync(true));
+            RefreshCommand = new AsyncRelayCommand(() => ReloadAsync(true));
             DownloadCommand = new AsyncRelayCommand(DownloadDefaultGameAsync);
 
             _accountStore.Changed += OnAccountsChanged;
@@ -70,6 +72,12 @@ namespace FeverLauncherClient.ViewModels
         }
 
         public ObservableCollection<LibraryGame> Library { get; }
+
+        /// <summary>
+        /// Library grouped by category: the two Minecraft editions under
+        /// "我的世界", every other owned game under "其他游戏".
+        /// </summary>
+        public ObservableCollection<GameGroup> Groups { get; }
 
         public bool HasAccount
         {
@@ -157,7 +165,7 @@ namespace FeverLauncherClient.ViewModels
 
         public string SelectedGameTitle
         {
-            get { return _selectedGame == null ? "未选择游戏" : _selectedGame.Title; }
+            get { return _selectedGame == null ? "未选择游戏" : _selectedGame.DisplayTitle; }
         }
 
         public string SelectedGameSubtitle
@@ -304,6 +312,9 @@ namespace FeverLauncherClient.ViewModels
 
         public ICommand RetryCommand { get; }
 
+        /// <summary>Reloads the game library from the store (home page refresh).</summary>
+        public ICommand RefreshCommand { get; }
+
         public ICommand DownloadCommand { get; }
 
         // ----------------- Loading ----------------- //
@@ -361,7 +372,7 @@ namespace FeverLauncherClient.ViewModels
                 HasError = true;
                 ErrorText = "账号登录凭据已失效，请重新登录。";
                 StatusText = "账号登录凭据已失效，请重新登录。";
-                Debug.WriteLine("[Home] 登录失效: " + ex.Message);
+                Log.Warn("Home", "登录失效", ex);
                 await PromptReloginAsync();
             }
             catch (Exception ex)
@@ -374,6 +385,7 @@ namespace FeverLauncherClient.ViewModels
                 HasError = true;
                 ErrorText = ex.Message;
                 StatusText = "读取游戏库失败。";
+                Log.Error("Home", "读取游戏库失败", ex);
             }
             finally
             {
@@ -404,6 +416,56 @@ namespace FeverLauncherClient.ViewModels
 
             LibraryGame selected = Library.FirstOrDefault(game => game.AppId == selectedAppId);
             SelectGame(selected ?? Library[0]);
+            RefreshInstallState();
+            RebuildGroups();
+        }
+
+        /// <summary>
+        /// Rebuilds the categorized view. The two Minecraft editions always get
+        /// their own "我的世界" category, so the page shows them even when the
+        /// store library does not list them.
+        /// </summary>
+        private void RebuildGroups()
+        {
+            Groups.Clear();
+
+            var minecraft = new GameGroup(
+                LibraryGame.MinecraftCategoryName,
+                "基岩互通版与 Java 经典版");
+            var others = new GameGroup(
+                LibraryGame.OtherCategoryName,
+                "游戏库中的其他游戏");
+
+            foreach (LibraryGame game in Library)
+            {
+                if (game.IsMinecraftEdition)
+                {
+                    minecraft.Games.Add(game);
+                }
+                else
+                {
+                    others.Games.Add(game);
+                }
+            }
+
+            Groups.Add(minecraft);
+            Groups.Add(others);
+
+            foreach (GameGroup group in Groups)
+            {
+                group.RefreshHeader();
+            }
+
+            OnPropertyChanged(nameof(HasLibrary));
+        }
+
+        /// <summary>Updates the "已安装 / 未安装" state of every tile.</summary>
+        private void RefreshInstallState()
+        {
+            foreach (LibraryGame game in Library)
+            {
+                game.IsInstalled = _installs.IsInstalled(game.AppId);
+            }
         }
 
         private void AddMinecraftEdition(int appId, string appName, string icon, string mainImage)
@@ -455,7 +517,7 @@ namespace FeverLauncherClient.ViewModels
 
             if (!SelectedGameInstalled)
             {
-                StatusText = "“" + game.Title + "”还没有安装，请先下载游戏后再使用快捷方式。";
+                StatusText = "“" + game.DisplayTitle + "”还没有安装，请先下载游戏后再使用快捷方式。";
                 return false;
             }
 
@@ -484,8 +546,8 @@ namespace FeverLauncherClient.ViewModels
             if (game != null)
             {
                 StatusText = IsSelectedGameVerifying
-                    ? "正在校验 " + game.Title + " 的文件... " + _verifyPercent + "%"
-                    : "已选择 " + game.Title + "。";
+                    ? "正在校验 " + game.DisplayTitle + " 的文件... " + _verifyPercent + "%"
+                    : "已选择 " + game.DisplayTitle + "。";
             }
         }
 
@@ -496,7 +558,7 @@ namespace FeverLauncherClient.ViewModels
             // not downloaded yet, that game is downloaded instead of the default.
             LibraryGame selected = SelectedGame;
             int appId = selected == null ? GameDownloadService.DefaultGameAppId : selected.AppId;
-            string name = selected == null ? GameDownloadService.DefaultGameName : selected.Title;
+            string name = selected == null ? GameDownloadService.DefaultGameName : selected.DisplayTitle;
 
             string appName = selected == null ? string.Empty : selected.AppName;
             var ignored = _downloadManager.StartAsync(appId, name, appName);
@@ -548,8 +610,8 @@ namespace FeverLauncherClient.ViewModels
             }
 
             IsLaunching = true;
-            StatusText = "正在启动 " + game.Title + " ...";
-            handler(this, new GameLaunchRequestedEventArgs(game.AppId, game.Title));
+            StatusText = "正在启动 " + game.DisplayTitle + " ...";
+            handler(this, new GameLaunchRequestedEventArgs(game.AppId, game.DisplayTitle));
         }
 
         /// <summary>Called by the page once the launch dialog has closed.</summary>
@@ -606,7 +668,7 @@ namespace FeverLauncherClient.ViewModels
             }
 
             int appId = game.AppId;
-            string title = game.Title;
+            string title = game.DisplayTitle;
 
             _verifyAppId = appId;
             _verifyPercent = 0;
@@ -671,6 +733,7 @@ namespace FeverLauncherClient.ViewModels
             catch (Exception ex)
             {
                 SetVerifyStatus(appId, "文件校验失败：" + ex.Message);
+                Log.Error("Home", "文件校验失败: " + title, ex);
                 await AppDialog.ShowMessageAsync("文件完整性校验", ex.Message);
             }
             finally
@@ -697,7 +760,7 @@ namespace FeverLauncherClient.ViewModels
 
             bool confirmed = await AppDialog.ConfirmAsync(
                 "卸载游戏",
-                "确定卸载 “" + game.Title + "” 吗？游戏文件会被删除。",
+                "确定卸载 “" + game.DisplayTitle + "” 吗？游戏文件会被删除。",
                 "卸载",
                 "取消");
 
@@ -706,7 +769,7 @@ namespace FeverLauncherClient.ViewModels
                 return;
             }
 
-            StatusText = "正在卸载 " + game.Title + " ...";
+            StatusText = "正在卸载 " + game.DisplayTitle + " ...";
 
             try
             {
@@ -726,6 +789,7 @@ namespace FeverLauncherClient.ViewModels
             catch (Exception ex)
             {
                 StatusText = "卸载失败：" + ex.Message;
+                Log.Error("Home", "卸载失败: " + game.DisplayTitle, ex);
                 await AppDialog.ShowMessageAsync("卸载游戏", ex.Message);
             }
         }
@@ -751,7 +815,7 @@ namespace FeverLauncherClient.ViewModels
 
             bool confirmed = await AppDialog.ConfirmAsync(
                 "取消绑定",
-                "确定取消绑定 “" + game.Title + "” 吗？只会移除本启动器中的绑定，不会删除任何游戏文件。",
+                "确定取消绑定 “" + game.DisplayTitle + "” 吗？只会移除本启动器中的绑定，不会删除任何游戏文件。",
                 "取消绑定",
                 "保留");
 
@@ -761,7 +825,7 @@ namespace FeverLauncherClient.ViewModels
             }
 
             _installs.Remove(game.AppId);
-            StatusText = "已取消绑定 " + game.Title + "，游戏文件仍保留在：" + record.Folder;
+            StatusText = "已取消绑定 " + game.DisplayTitle + "，游戏文件仍保留在：" + record.Folder;
             RaiseStateProperties();
         }
 
@@ -792,6 +856,7 @@ namespace FeverLauncherClient.ViewModels
             catch (Exception ex)
             {
                 StatusText = "无法打开目录：" + ex.Message;
+                Log.Warn("Home", "无法打开安装目录: " + folder, ex);
             }
         }
 
@@ -837,6 +902,7 @@ namespace FeverLauncherClient.ViewModels
 
         private void OnInstallsChanged(object sender, EventArgs e)
         {
+            RefreshInstallState();
             OnPropertyChanged(nameof(SelectedGameInstalled));
             OnPropertyChanged(nameof(SelectedGameImported));
             OnPropertyChanged(nameof(PrimaryActionText));
@@ -856,6 +922,7 @@ namespace FeverLauncherClient.ViewModels
             OnPropertyChanged(nameof(SelectedGameImported));
             RaiseVerifyState();
             (LaunchCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (RefreshCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
         }
 
         private void RaiseVerifyState()

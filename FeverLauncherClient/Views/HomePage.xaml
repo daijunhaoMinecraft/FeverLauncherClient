@@ -11,10 +11,12 @@
              d:DesignHeight="720"
              Foreground="{DynamicResource TextFillColorPrimaryBrush}">
     <UserControl.Resources>
+        <!-- One game tile. The two Minecraft editions use the same template: the
+             category header above the row already tells the edition apart. -->
         <DataTemplate x:Key="LibraryGameTemplate">
             <Border x:Name="Tile"
-                    Width="156"
-                    Margin="0,0,10,10"
+                    Width="164"
+                    Margin="0,0,12,12"
                     Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1"
@@ -23,7 +25,7 @@
                     Cursor="Hand"
                     MouseLeftButtonUp="OnLibraryGameClick">
                 <ikw:SimpleStackPanel Spacing="8">
-                    <Grid Height="76">
+                    <Grid Height="82">
                         <Border CornerRadius="8"
                                 Background="{DynamicResource SubtleFillColorSecondaryBrush}">
                             <ui:FontIcon Glyph="&#xE7FC;"
@@ -35,15 +37,15 @@
                         <Border CornerRadius="8"
                                 common:RemoteImage.Source="{Binding CoverImage}"/>
                     </Grid>
-                    <TextBlock Text="{Binding AppName}"
+                    <TextBlock Text="{Binding TileCaption}"
                                Style="{StaticResource CaptionTextBlockStyle}"
                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="{Binding Title}"
+                    <TextBlock Text="{Binding TileTitle}"
                                Style="{StaticResource BodyStrongTextBlockStyle}"
                                TextTrimming="CharacterEllipsis"/>
                     <Grid>
-                        <TextBlock Text="{Binding SubtitleText}"
+                        <TextBlock Text="{Binding TileFooter}"
                                    Style="{StaticResource CaptionTextBlockStyle}"
                                    Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                    TextTrimming="CharacterEllipsis"
@@ -66,7 +68,49 @@
                     <Setter TargetName="Tile" Property="BorderThickness" Value="2"/>
                     <Setter TargetName="SelectedIcon" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
+                <DataTrigger Binding="{Binding IsInstalled}" Value="True">
+                    <Setter TargetName="Tile" Property="Opacity" Value="1"/>
+                </DataTrigger>
             </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- One category: header + the tiles of that category. -->
+        <DataTemplate x:Key="GameGroupTemplate">
+            <ikw:SimpleStackPanel Spacing="10" Margin="0,0,0,6">
+                <ikw:SimpleStackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Text="{Binding Title}"
+                               Style="{StaticResource SubtitleTextBlockStyle}"
+                               VerticalAlignment="Center"/>
+                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                            CornerRadius="8"
+                            Padding="8,2"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="{Binding CountText}"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    </Border>
+                    <TextBlock Text="{Binding Subtitle}"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                               VerticalAlignment="Center"/>
+                </ikw:SimpleStackPanel>
+
+                <ItemsControl ItemsSource="{Binding Games}"
+                              ItemTemplate="{StaticResource LibraryGameTemplate}"
+                              Visibility="{Binding HasGames, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <TextBlock Text="游戏库里还没有其他游戏，前往游戏列表即可免费领取。"
+                           Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                           TextWrapping="Wrap"
+                           Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibilityConverter}}"/>
+            </ikw:SimpleStackPanel>
         </DataTemplate>
 
         <Style x:Key="LaunchCardStyle" TargetType="Border">
@@ -85,16 +129,36 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
                 <ikw:SimpleStackPanel Spacing="4" VerticalAlignment="Center">
                     <TextBlock Text="主页" Style="{StaticResource TitleTextBlockStyle}"/>
-                    <TextBlock Text="下载和启动游戏"
+                    <TextBlock Text="下载和启动游戏，登录票据自动传递"
                                Style="{StaticResource BodyTextBlockStyle}"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </ikw:SimpleStackPanel>
 
-                <Border Grid.Column="1"
+                <!-- Refresh the store library -->
+                <Button Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Padding="14,8"
+                        Margin="0,0,12,0"
+                        ToolTip="重新从游戏平台读取游戏列表"
+                        AutomationProperties.Name="刷新游戏列表"
+                        Command="{Binding RefreshCommand}">
+                    <ikw:SimpleStackPanel Orientation="Horizontal" Spacing="8">
+                        <ui:ProgressRing Width="14" Height="14"
+                                         IsActive="{Binding IsLoading}"
+                                         Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                         VerticalAlignment="Center"/>
+                        <ui:FontIcon Glyph="&#xE72C;" FontSize="14" VerticalAlignment="Center"
+                                     Visibility="{Binding IsLoading, Converter={StaticResource InverseBooleanToVisibilityConverter}}"/>
+                        <TextBlock Text="刷新游戏列表" VerticalAlignment="Center"/>
+                    </ikw:SimpleStackPanel>
+                </Button>
+
+                <Border Grid.Column="2"
                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
@@ -124,14 +188,14 @@
                 </Border>
             </Grid>
 
-            <!-- Owned games -->
-            <ikw:SimpleStackPanel Spacing="12">
+            <!-- Library, grouped by category ("我的世界" / "其他游戏") -->
+            <ikw:SimpleStackPanel Spacing="14">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="我的游戏" Style="{StaticResource SubtitleTextBlockStyle}"/>
+                    <TextBlock Text="我的游戏库" Style="{StaticResource SubtitleTextBlockStyle}"/>
                     <Button Grid.Column="1"
                             Content="前往游戏列表"
                             Padding="14,5"
@@ -208,16 +272,10 @@
                     </ikw:SimpleStackPanel>
                 </Border>
 
-                <!-- Tiles -->
-                <ItemsControl ItemsSource="{Binding Library}"
-                              ItemTemplate="{StaticResource LibraryGameTemplate}"
-                              Visibility="{Binding IsLibraryVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel/>
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                </ItemsControl>
+                <!-- Categories -->
+                <ItemsControl ItemsSource="{Binding Groups}"
+                              ItemTemplate="{StaticResource GameGroupTemplate}"
+                              Visibility="{Binding IsLibraryVisible, Converter={StaticResource BooleanToVisibilityConverter}}"/>
             </ikw:SimpleStackPanel>
 
             <!-- Launch card -->

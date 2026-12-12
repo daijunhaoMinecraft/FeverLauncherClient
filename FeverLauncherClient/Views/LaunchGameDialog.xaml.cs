@@ -8,8 +8,9 @@ namespace FeverLauncherClient.Views
 {
     /// <summary>
     /// Modal dialog that shows the launch pipeline of one game: version check,
-    /// file integrity check, startup parameters, process start and the login
-    /// ticket hand-over.
+    /// file integrity check, startup parameters and the process start. The login
+    /// ticket is created and handed over by <see cref="Services.TicketBroker"/>
+    /// whenever the game asks for it.
     ///
     /// Closing the dialog while the pipeline runs cancels it, and the dialog
     /// stays open until the pipeline has actually stopped. This way cancelling

@@ -121,6 +121,10 @@
             <Generator>MSBuild:Compile</Generator>
             <SubType>Designer</SubType>
         </Page>
+        <Page Include="Views\LogsPage.xaml">
+            <Generator>MSBuild:Compile</Generator>
+            <SubType>Designer</SubType>
+        </Page>
         <Page Include="Views\SettingsPage.xaml">
             <Generator>MSBuild:Compile</Generator>
             <SubType>Designer</SubType>
@@ -161,6 +165,10 @@
             <DependentUpon>LaunchGameDialog.xaml</DependentUpon>
             <SubType>Code</SubType>
         </Compile>
+        <Compile Include="Views\LogsPage.xaml.cs">
+            <DependentUpon>LogsPage.xaml</DependentUpon>
+            <SubType>Code</SubType>
+        </Compile>
         <Compile Include="Views\SettingsPage.xaml.cs">
             <DependentUpon>SettingsPage.xaml</DependentUpon>
             <SubType>Code</SubType>
@@ -185,6 +193,7 @@
         <Compile Include="Models\DownloadTask.cs"/>
         <Compile Include="Models\GameAccount.cs"/>
         <Compile Include="Models\GameEntry.cs"/>
+        <Compile Include="Models\GameGroup.cs"/>
         <Compile Include="Models\GameImportModels.cs"/>
         <Compile Include="Models\GameStoreItem.cs"/>
         <Compile Include="Models\LauncherAccount.cs"/>
@@ -203,12 +212,14 @@
         <Compile Include="Services\InstallRegistry.cs"/>
         <Compile Include="Services\InstallStateRepair.cs"/>
         <Compile Include="Services\LaunchArguments.cs"/>
+        <Compile Include="Services\LogService.cs"/>
         <Compile Include="Services\NavigationService.cs"/>
         <Compile Include="Services\NeteasePayloadCodec.cs"/>
         <Compile Include="Services\SettingsStore.cs"/>
         <Compile Include="Services\ShortcutService.cs"/>
-        <Compile Include="Services\TicketBridge.cs"/>
-        <Compile Include="Services\TicketService.cs"/>
+    <Compile Include="Services\TicketBridge.cs"/>
+    <Compile Include="Services\TicketBroker.cs"/>
+    <Compile Include="Services\TicketService.cs"/>
         <Compile Include="Services\Routes.cs"/>
         <Compile Include="Services\ThemeService.cs"/>
         <Compile Include="ViewModels\CreateShortcutViewModel.cs"/>
@@ -217,6 +228,7 @@
         <Compile Include="ViewModels\GamesViewModel.cs"/>
         <Compile Include="ViewModels\HomeViewModel.cs"/>
         <Compile Include="ViewModels\LaunchGameViewModel.cs"/>
+        <Compile Include="ViewModels\LogsViewModel.cs"/>
         <Compile Include="ViewModels\SettingsViewModel.cs"/>
     </ItemGroup>
     <ItemGroup>

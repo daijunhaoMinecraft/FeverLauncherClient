@@ -107,7 +107,7 @@ namespace FeverLauncherClient.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine("[GameMaintenance] 扫描官方安装记录失败: " + ex.Message);
+                Log.Error("GameMaintenance", "扫描官方安装记录失败", ex);
             }
 
             return candidates
@@ -274,7 +274,7 @@ namespace FeverLauncherClient.Services
                     }
                     catch (Exception ex)
                     {
-                        Debug.WriteLine("[GameMaintenance] 运行卸载程序失败: " + ex.Message);
+                        Log.Error("GameMaintenance", "运行卸载程序失败", ex);
                     }
                 }
             }
@@ -325,7 +325,7 @@ namespace FeverLauncherClient.Services
                 {
                     if (attempt == 4)
                     {
-                        Debug.WriteLine("[GameMaintenance] 删除目录失败 " + path + ": " + ex.Message);
+                        Log.Error("GameMaintenance", "删除目录失败 " + path, ex);
                         return;
                     }
 

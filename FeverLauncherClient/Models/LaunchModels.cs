@@ -169,9 +169,9 @@ namespace FeverLauncherClient.Models
         public string Message { get; set; }
 
         /// <summary>
-        /// Completes when the game no longer needs the login ticket bridge
-        /// (the game exited or the bridge timeout was reached). Null when no
-        /// bridge is being served anymore.
+        /// Completes when the launched game process exits. The shortcuts keep
+        /// the launcher process alive while it runs so the game can still ask
+        /// for its login ticket. Null when no process was started.
         /// </summary>
         public Task Session { get; set; }
     }

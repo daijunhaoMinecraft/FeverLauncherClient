@@ -340,7 +340,7 @@ namespace FeverLauncherClient.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine("[InstallRegistry] 读取记录失败: " + ex.Message);
+                Log.Error("InstallRegistry", "读取记录失败", ex);
             }
         }
 
@@ -383,7 +383,7 @@ namespace FeverLauncherClient.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine("[InstallRegistry] 保存记录失败: " + ex.Message);
+                Log.Error("InstallRegistry", "保存记录失败", ex);
             }
         }
     }

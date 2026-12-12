@@ -265,7 +265,7 @@ namespace FeverLauncherClient.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine("[SettingsStore] 读取设置失败: " + ex.Message);
+                Log.Error("SettingsStore", "读取设置失败", ex);
             }
         }
 
@@ -293,7 +293,7 @@ namespace FeverLauncherClient.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine("[SettingsStore] 保存设置失败: " + ex.Message);
+                Log.Error("SettingsStore", "保存设置失败", ex);
             }
         }
     }

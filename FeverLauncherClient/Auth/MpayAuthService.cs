@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using FeverLauncherClient.Services;
 
 namespace FeverLauncherClient.Auth
 {
@@ -152,6 +153,7 @@ namespace FeverLauncherClient.Auth
             }
             catch (Exception ex)
             {
+                Log.Error("MpayAuth", "发送验证码失败", ex);
                 return SmsSendResult.Failed("发送验证码失败：" + ex.Message);
             }
         }
@@ -204,6 +206,7 @@ namespace FeverLauncherClient.Auth
             }
             catch (Exception ex)
             {
+                Log.Error("MpayAuth", "验证验证码失败", ex);
                 return new SmsVerifyResult { Success = false, ErrorMessage = "验证验证码失败：" + ex.Message };
             }
         }
@@ -237,6 +240,7 @@ namespace FeverLauncherClient.Auth
             }
             catch (Exception ex)
             {
+                Log.Error("MpayAuth", "完成登录失败", ex);
                 return MpayLoginResult.Failed("完成登录失败：" + ex.Message);
             }
         }
@@ -287,6 +291,7 @@ namespace FeverLauncherClient.Auth
             }
             catch (Exception ex)
             {
+                Log.Error("MpayAuth", "登录失败", ex);
                 return MpayLoginResult.Failed("登录失败：" + ex.Message);
             }
         }
@@ -406,6 +411,7 @@ namespace FeverLauncherClient.Auth
             }
             catch (Exception ex)
             {
+                Log.Error("MpayAuth", "二维码登录失败", ex);
                 return MpayLoginResult.Failed("二维码登录失败：" + ex.Message);
             }
         }

@@ -304,6 +304,7 @@ namespace FeverLauncherClient.Services
                     }
                     catch (Exception ex)
                     {
+                        Log.Error("DownloadManager", "删除游戏失败: " + job.DisplayName, ex);
                         var ignored = _dispatcher.BeginInvoke(new Action(() =>
                         {
                             job.HasError = true;
@@ -337,6 +338,7 @@ namespace FeverLauncherClient.Services
             {
                 job.HasError = true;
                 job.ErrorText = "无法打开目录：" + ex.Message;
+                Log.Warn("DownloadManager", "无法打开目录", ex);
             }
         }
 
@@ -628,6 +630,7 @@ namespace FeverLauncherClient.Services
                 job.HasError = true;
                 job.ErrorText = ex.Message;
                 job.Status = "下载失败。";
+                Log.Error("DownloadManager", "下载失败: " + job.DisplayName, ex);
                 job.DetailText = "请检查网络后点击重试，已完成的区块会被跳过。";
             }
             finally
@@ -1039,7 +1042,7 @@ namespace FeverLauncherClient.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine("[DownloadManager] 读取下载任务失败: " + ex.Message);
+                Log.Error("DownloadManager", "读取下载任务失败", ex);
             }
         }
 
@@ -1085,7 +1088,7 @@ namespace FeverLauncherClient.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine("[DownloadManager] 保存下载任务失败: " + ex.Message);
+                Log.Error("DownloadManager", "保存下载任务失败", ex);
             }
         }
 

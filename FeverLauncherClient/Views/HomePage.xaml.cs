@@ -15,10 +15,11 @@ namespace FeverLauncherClient.Views
     {
         /// <summary>
         /// How long the launcher keeps serving login ticket requests after it
-        /// closed its window following a shortcut launch (the game already has
-        /// its ticket; this only covers startup requests).
+        /// closed its window following a shortcut launch. The game may ask for
+        /// its ticket at any login screen, so the process stays in the background
+        /// while the game runs, up to this upper bound.
         /// </summary>
-        private static readonly TimeSpan TicketGrace = TimeSpan.FromMinutes(5);
+        private static readonly TimeSpan TicketGrace = TimeSpan.FromMinutes(30);
 
         private readonly HomeViewModel _viewModel;
         private bool _autoCloseAfterLaunch;
@@ -60,9 +61,10 @@ namespace FeverLauncherClient.Views
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 // The view model surfaces failures through its own state.
+                Log.Error("Home", "首页加载或自动启动失败", ex);
             }
         }
 
@@ -116,9 +118,11 @@ namespace FeverLauncherClient.Views
                         : "启动未完成。";
 
                 closeLauncher = dialog.ViewModel.Succeeded && autoClose;
+                Log.Info("Launch", e.Title + "（app " + e.AppId + "）：" + message);
             }
             catch (Exception ex)
             {
+                Log.Error("Launch", "启动游戏失败: " + e.Title, ex);
                 message = "启动失败：" + ex.Message;
             }
             finally
@@ -132,18 +136,18 @@ namespace FeverLauncherClient.Views
                 {
                     await CloseLauncherAfterLaunchAsync(result);
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
                     // Closing is best effort; the window is already gone.
+                    Log.Warn("Launch", "启动后关闭启动器失败", ex);
                 }
             }
         }
 
         /// <summary>
         /// Closes the launcher window after a shortcut launch. The process stays
-        /// alive without any window for a short grace period (at most
-        /// <see cref="TicketGrace"/>, or until the game exits) so the game can
-        /// still request its login ticket while starting up.
+        /// alive without any window (at most <see cref="TicketGrace"/>, or until
+        /// the game exits) so the game can still request its login ticket.
         /// </summary>
         private static async Task CloseLauncherAfterLaunchAsync(LaunchResult result)
         {
@@ -167,9 +171,10 @@ namespace FeverLauncherClient.Views
                 {
                     await Task.WhenAny(result.Session, Task.Delay(TicketGrace)).ConfigureAwait(true);
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
                     // The bridge shuts down on its own; closing must continue.
+                    Log.Warn("Launch", "等待游戏会话结束时出错", ex);
                 }
             }
 
@@ -242,7 +247,7 @@ namespace FeverLauncherClient.Views
 
             try
             {
-                var dialog = new CreateShortcutDialog(game.AppId, game.Title);
+                var dialog = new CreateShortcutDialog(game.AppId, game.DisplayTitle);
                 Window owner = Window.GetWindow(this);
 
                 ContentDialogResult result = owner != null
@@ -255,7 +260,7 @@ namespace FeverLauncherClient.Views
                 }
 
                 bool headless = dialog.ViewModel.UseHeadless;
-                string path = ShortcutService.Instance.CreateDesktopShortcut(game.AppId, game.Title, headless);
+                string path = ShortcutService.Instance.CreateDesktopShortcut(game.AppId, game.DisplayTitle, headless);
 
                 await AppDialog.ShowMessageAsync(
                     "创建桌面快捷方式",
@@ -266,6 +271,7 @@ namespace FeverLauncherClient.Views
             }
             catch (Exception ex)
             {
+                Log.Error("Shortcut", "创建桌面快捷方式失败: " + game.DisplayTitle, ex);
                 await AppDialog.ShowMessageAsync("创建桌面快捷方式", "创建失败：" + ex.Message);
             }
         }

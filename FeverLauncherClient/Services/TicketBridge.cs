@@ -53,6 +53,19 @@ namespace FeverLauncherClient.Services
         /// <summary>Raised on the bridge thread whenever the game asks for a ticket.</summary>
         public event EventHandler<TicketRequestEventArgs> TicketRequested;
 
+        /// <summary>Process that owns the window which sent the request (0 when unknown).</summary>
+        public static int GetSenderProcessId(IntPtr window)
+        {
+            if (window == IntPtr.Zero)
+            {
+                return 0;
+            }
+
+            uint processId;
+            GetWindowThreadProcessId(window, out processId);
+            return (int)processId;
+        }
+
         /// <summary>Creates the message-only window that the game can find.</summary>
         public void Start()
         {
@@ -84,16 +97,20 @@ namespace FeverLauncherClient.Services
 
                 if (_startError != null)
                 {
+                    Log.Error("TicketBridge", "创建登录票据通道失败", _startError);
                     throw new GameLaunchException(
                         "无法创建登录票据通道：" + _startError.Message,
                         _startError);
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                Log.Warn("TicketBridge", "登录票据通道启动失败", ex);
                 Dispose();
                 throw;
             }
+
+            Log.Debug("TicketBridge", "登录票据通道已就绪");
         }
 
         /// <summary>Waits for the next ticket request of the game.</summary>
@@ -134,7 +151,19 @@ namespace FeverLauncherClient.Services
             Array.Copy(data, payload, Math.Min(data.Length, payload.Length - 1));
 
             byte[] frame = BuildFrame(OpCodeTicket, payload);
-            return SendCopyData(target, frame);
+            bool sent = SendCopyData(target, frame);
+            if (sent)
+            {
+                // The hand-over itself is logged by the caller (TicketBroker) so
+                // every ticket event appears once, with its source and length.
+                Log.Debug("TicketBridge", "已向游戏发送登录票据");
+            }
+            else
+            {
+                Log.Warn("TicketBridge", "向游戏发送登录票据失败（窗口未响应或已关闭）");
+            }
+
+            return sent;
         }
 
         public void Dispose()
@@ -268,9 +297,10 @@ namespace FeverLauncherClient.Services
                         return IntPtr.Zero;
                     }
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
                     // Never let an exception cross the unmanaged boundary.
+                    Log.Error("TicketBridge", "处理窗口消息时出错", ex);
                 }
             }
             else if (msg == WM_CLOSE)
@@ -338,6 +368,10 @@ namespace FeverLauncherClient.Services
                     partyId = Encoding.ASCII.GetString(payload, 4, Math.Min(count, 256)).Trim();
                 }
             }
+
+            // TicketBroker writes the user visible entry for the request.
+            Log.Debug("TicketBridge", "收到游戏的登录票据请求，序号 " + sequence
+                + (string.IsNullOrEmpty(partyId) ? string.Empty : "，party " + partyId));
 
             var request = new TicketRequestEventArgs(this, wParam, sequence, partyId);
             _requests.Enqueue(request);
@@ -494,6 +528,9 @@ namespace FeverLauncherClient.Services
             uint message,
             uint action,
             IntPtr pChangeFilterStruct);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern IntPtr SendMessageTimeout(

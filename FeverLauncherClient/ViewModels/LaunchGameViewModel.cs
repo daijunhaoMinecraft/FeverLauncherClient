@@ -38,10 +38,7 @@ namespace FeverLauncherClient.ViewModels
                 new LaunchStage(GameLaunchService.StageVersion),
                 new LaunchStage(GameLaunchService.StageIntegrity),
                 new LaunchStage(GameLaunchService.StageStartup),
-                new LaunchStage(GameLaunchService.StageStart),
-                new LaunchStage(GameLaunchService.StageWaitLogin),
-                new LaunchStage(GameLaunchService.StageCreateTicket),
-                new LaunchStage(GameLaunchService.StageDeliverTicket)
+                new LaunchStage(GameLaunchService.StageStart)
             };
 
             Details = new ObservableCollection<string>();

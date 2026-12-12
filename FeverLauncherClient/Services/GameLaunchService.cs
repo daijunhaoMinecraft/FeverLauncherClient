@@ -12,8 +12,9 @@ namespace FeverLauncherClient.Services
     /// <summary>
     /// Runs the whole launch pipeline of one game:
     /// version check -> file integrity check -> startup parameters -> start the
-    /// game -> wait until it asks for the login ticket -> create the Mpay ticket
-    /// -> hand it over through the WM_COPYDATA bridge.
+    /// game. The login ticket is not part of the pipeline anymore: the game asks
+    /// <see cref="TicketBroker"/> for it whenever it reaches the login screen,
+    /// which happens for launcher launches and for games started on their own.
     /// </summary>
     public sealed class GameLaunchService
     {
@@ -21,17 +22,11 @@ namespace FeverLauncherClient.Services
         public const string StageIntegrity = "文件完整性校验";
         public const string StageStartup = "获取启动参数";
         public const string StageStart = "启动游戏";
-        public const string StageWaitLogin = "等待游戏登录";
-        public const string StageCreateTicket = "创建登录票据";
-        public const string StageDeliverTicket = "传递登录票据";
-
-        private const int LoginTimeoutSeconds = 150;
 
         private readonly GameDownloadService _downloads = GameDownloadService.Instance;
         private readonly GameStoreService _store = GameStoreService.Instance;
         private readonly InstallRegistry _installs = InstallRegistry.Instance;
         private readonly SettingsStore _settings = SettingsStore.Instance;
-        private readonly TicketService _tickets = TicketService.Instance;
 
         private static readonly Lazy<GameLaunchService> LazyInstance =
             new Lazy<GameLaunchService>(() => new GameLaunchService());
@@ -329,7 +324,7 @@ namespace FeverLauncherClient.Services
                     ? string.Empty
                     : " " + startup.StartupParams));
 
-            // The game is already up: nothing to launch and no ticket to push.
+            // The game is already up: nothing to launch.
             Process running = FindRunningProcess(executable);
             if (running != null)
             {
@@ -338,175 +333,52 @@ namespace FeverLauncherClient.Services
                     StageStart,
                     LaunchStageStatus.Completed,
                     "游戏已在运行（PID " + running.Id + "）");
-                Report(progress, StageWaitLogin, LaunchStageStatus.Completed, "游戏已在运行，无需重新登录");
-                Report(progress, StageCreateTicket, LaunchStageStatus.Completed, "无需创建登录票据");
-                Report(progress, StageDeliverTicket, LaunchStageStatus.Completed, "无需传递登录票据");
 
                 return new LaunchResult
                 {
                     Succeeded = true,
                     ProcessId = running.Id,
                     Message = "游戏已经在运行。",
-                    Session = Task.CompletedTask
+                    Session = WaitForExit(running)
                 };
             }
 
-            // 4. Start the game. The ticket window must exist before it starts,
-            //    otherwise the game cannot find the store to ask for its ticket.
-            //    A cancel requested up to this point must not start the game.
+            // 4. Start the game. The login channel is opened for the whole
+            //    launcher process, so the game finds it whether it was started
+            //    here or on its own. A cancel requested up to this point must
+            //    not start the game.
             cancellationToken.ThrowIfCancellationRequested();
 
-            var bridge = new TicketBridge();
-            Process process;
-
             try
             {
-                bridge.Start();
-
-                Report(progress, StageStart, LaunchStageStatus.Current, "正在启动游戏...");
-                process = StartOrAttach(executable, startup.StartupParams, folder, cancellationToken);
-                Report(
-                    progress,
-                    StageStart,
-                    LaunchStageStatus.Completed,
-                    "游戏已启动（PID " + process.Id + "）");
+                TicketBroker.Instance.EnsureStarted();
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                bridge.Dispose();
+                Report(progress, StageStart, LaunchStageStatus.Failed, ex.Message);
                 throw;
             }
 
-            // 5. Wait until the game asks for the login ticket.
-            Report(progress, StageWaitLogin, LaunchStageStatus.Current, "等待游戏进入登录阶段...");
+            // The ticket created for this game should use its bill_pid.
+            TicketBroker.Instance.NoteBillPid(startup.GameId);
 
-            bool handedOver = false;
-            try
+            Report(progress, StageStart, LaunchStageStatus.Current, "正在启动游戏...");
+            Process process = StartOrAttach(executable, startup.StartupParams, folder, cancellationToken);
+            TicketBroker.Instance.NoteLaunchedProcess(process.Id);
+
+            Report(
+                progress,
+                StageStart,
+                LaunchStageStatus.Completed,
+                "游戏已启动（PID " + process.Id + "）");
+
+            return new LaunchResult
             {
-                TicketRequestEventArgs request = await WaitForRequestAsync(
-                        bridge,
-                        process,
-                        TimeSpan.FromSeconds(LoginTimeoutSeconds),
-                        cancellationToken)
-                    .ConfigureAwait(true);
-
-                if (request == null)
-                {
-                    if (HasExited(process))
-                    {
-                        string message = "游戏进程在登录前退出，请查看游戏日志或重新下载游戏。";
-                        Report(progress, StageWaitLogin, LaunchStageStatus.Failed, message);
-                        throw new GameLaunchException(message);
-                    }
-
-                    Report(progress, StageWaitLogin, LaunchStageStatus.Completed, "游戏未请求登录票据，可能已登录");
-                    Report(progress, StageCreateTicket, LaunchStageStatus.Completed, "无需创建登录票据");
-                    Report(progress, StageDeliverTicket, LaunchStageStatus.Completed, "无需传递登录票据");
-                    bridge.Dispose();
-                    return new LaunchResult
-                    {
-                        Succeeded = true,
-                        ProcessId = process.Id,
-                        Message = "游戏已启动。",
-                        Session = Task.CompletedTask
-                    };
-                }
-
-                Report(
-                    progress,
-                    StageWaitLogin,
-                    LaunchStageStatus.Completed,
-                    "游戏已请求登录票据"
-                    + (string.IsNullOrEmpty(request.PartyId) ? string.Empty : "（" + request.PartyId + "）"));
-
-                // 6. Create the Mpay ticket.
-                Report(progress, StageCreateTicket, LaunchStageStatus.Current, "正在创建登录票据...");
-
-                string ticket;
-                try
-                {
-                    ticket = await _tickets
-                        .CreateTicketAsync(account, startup.GameId, cancellationToken)
-                        .ConfigureAwait(true);
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    Report(progress, StageCreateTicket, LaunchStageStatus.Failed, ex.Message);
-                    throw new GameLaunchException("创建登录票据失败：" + ex.Message, ex);
-                }
-
-                Report(progress, StageCreateTicket, LaunchStageStatus.Completed, "登录票据已创建");
-
-                cancellationToken.ThrowIfCancellationRequested();
-
-                // 7. Hand the ticket to the game.
-                Report(progress, StageDeliverTicket, LaunchStageStatus.Current, "正在传递登录票据...");
-
-                bool sent = request.Respond(ticket);
-                DateTime sendDeadline = DateTime.UtcNow.AddSeconds(10);
-
-                while (!sent
-                       && DateTime.UtcNow < sendDeadline
-                       && !cancellationToken.IsCancellationRequested)
-                {
-                    // The game may have recreated its channel window; answer the
-                    // next request with the same ticket.
-                    TicketRequestEventArgs retry = await bridge
-                        .WaitForRequestAsync(TimeSpan.FromSeconds(1), cancellationToken)
-                        .ConfigureAwait(true);
-
-                    if (retry == null)
-                    {
-                        if (HasExited(process))
-                        {
-                            break;
-                        }
-
-                        continue;
-                    }
-
-                    sent = retry.Respond(ticket);
-                }
-
-                if (!sent)
-                {
-                    // The wait above also ends on cancellation; report that as a
-                    // cancellation instead of a ticket failure.
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    string message = "登录票据发送失败，请重试。";
-                    Report(progress, StageDeliverTicket, LaunchStageStatus.Failed, message);
-                    throw new GameLaunchException(message);
-                }
-
-                Report(progress, StageDeliverTicket, LaunchStageStatus.Completed, "登录票据已发送，游戏正在登录");
-
-                Task session = MonitorTicketRequests(bridge, process, account, startup.GameId, ticket);
-                handedOver = true;
-
-                return new LaunchResult
-                {
-                    Succeeded = true,
-                    ProcessId = process.Id,
-                    Message = "游戏已启动并完成登录。",
-                    Session = session
-                };
-            }
-            catch (Exception)
-            {
-                // MonitorTicketRequests takes ownership on success; failures
-                // must release the window here.
-                if (!handedOver)
-                {
-                    bridge.Dispose();
-                }
-
-                throw;
-            }
+                Succeeded = true,
+                ProcessId = process.Id,
+                Message = "游戏已启动，登录票据将在游戏请求时自动传递。",
+                Session = WaitForExit(process)
+            };
         }
 
         // ----------------- Helpers ----------------- //
@@ -632,90 +504,27 @@ namespace FeverLauncherClient.Services
             }
         }
 
-        private static async Task<TicketRequestEventArgs> WaitForRequestAsync(
-            TicketBridge bridge,
-            Process process,
-            TimeSpan timeout,
-            CancellationToken cancellationToken)
+        /// <summary>
+        /// Completes when the game process exits. The headless runner and the
+        /// close-after-launch path use it to keep serving login ticket requests
+        /// (and keep the launcher process alive) while the game is starting.
+        /// </summary>
+        private static Task WaitForExit(Process process)
         {
-            DateTime deadline = DateTime.UtcNow + timeout;
-
-            while (DateTime.UtcNow < deadline)
+            if (process == null)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                if (HasExited(process))
-                {
-                    return null;
-                }
-
-                TicketRequestEventArgs request = await bridge
-                    .WaitForRequestAsync(TimeSpan.FromMilliseconds(400), cancellationToken)
-                    .ConfigureAwait(true);
-
-                if (request != null)
-                {
-                    return request;
-                }
+                return Task.CompletedTask;
             }
 
-            return null;
-        }
-
-        /// <summary>
-        /// Keeps answering further ticket requests of the running game and
-        /// releases the bridge when the game exits. The returned task completes
-        /// when the bridge stops serving (game exited or bridge timeout).
-        /// </summary>
-        private Task MonitorTicketRequests(
-            TicketBridge bridge,
-            Process process,
-            LauncherAccount account,
-            string billPid,
-            string ticket)
-        {
-            return Task.Run(async () =>
+            return Task.Run(() =>
             {
                 try
                 {
-                    DateTime deadline = DateTime.UtcNow.AddMinutes(15);
-                    DateTime ticketCreated = DateTime.UtcNow;
-                    string currentTicket = ticket;
-
-                    while (DateTime.UtcNow < deadline)
-                    {
-                        if (HasExited(process))
-                        {
-                            break;
-                        }
-
-                        TicketRequestEventArgs request = await bridge
-                            .WaitForRequestAsync(TimeSpan.FromSeconds(3), CancellationToken.None)
-                            .ConfigureAwait(false);
-
-                        if (request == null)
-                        {
-                            continue;
-                        }
-
-                        if (DateTime.UtcNow - ticketCreated > TimeSpan.FromMinutes(2))
-                        {
-                            currentTicket = await TicketService.Instance
-                                .CreateTicketAsync(account, billPid, CancellationToken.None)
-                                .ConfigureAwait(false);
-                            ticketCreated = DateTime.UtcNow;
-                        }
-
-                        request.Respond(currentTicket);
-                    }
+                    process.WaitForExit();
                 }
                 catch (Exception)
                 {
-                    // The bridge simply stops serving; the game keeps running.
-                }
-                finally
-                {
-                    bridge.Dispose();
+                    // The process handle may already be gone; the wait ends.
                 }
             });
         }
@@ -843,16 +652,5 @@ namespace FeverLauncherClient.Services
             return Path.Combine(folder, normalized);
         }
 
-        private static bool HasExited(Process process)
-        {
-            try
-            {
-                return process.HasExited;
-            }
-            catch (Exception)
-            {
-                return true;
-            }
-        }
     }
 }
